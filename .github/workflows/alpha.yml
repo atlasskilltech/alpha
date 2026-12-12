@@ -24,6 +24,7 @@ jobs:
             cd /home/ubuntu/alpha
             git fetch origin main
             git reset --hard origin/main
-            npm ci --only=production
+            npm ci
+            npm run build
             pm2 restart alpha
             pm2 save
