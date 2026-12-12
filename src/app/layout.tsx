@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { Suspense } from "react";
 import "./globals.css";
 import { Motion } from "@/legacy/Motion";
 
@@ -20,9 +19,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en">
       <body>
         {children}
-        <Suspense fallback={null}>
-          <Motion />
-        </Suspense>
+        <div className="curtain" aria-hidden="true" suppressHydrationWarning>
+          <div className="curtain-logo">ALPHA</div>
+          <div className="curtain-line" />
+        </div>
+        {/* coming from another page: keep the curtain down until this page can lift it (motion.js) */}
+        <script dangerouslySetInnerHTML={{ __html: 'try{if(sessionStorage.getItem("alpha_wipe"))document.currentScript.previousElementSibling.classList.add("cover")}catch(e){}' }} />
+        <Motion />
       </body>
     </html>
   );

@@ -1,27 +1,23 @@
 "use client";
 /**
  * Port of static/motion.js: the ALPHA curtain between pages and a ripple on every button press.
- * The original did full page loads; here the curtain covers, the app navigates, and the curtain lifts.
+ * Like the original, a link click covers the page with the curtain and then loads the next page in
+ * full, and the next page lifts the curtain. (The curtain markup and the script that covers it before
+ * the first paint are in src/app/layout.tsx.)
  */
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 
 export function Motion() {
-  const router = useRouter();
-  const path = usePathname();
-  const curtain = useRef<HTMLDivElement>(null);
-  const first = useRef(true);
-
-  // lift the curtain once the new page is rendered
-  useEffect(() => {
-    if (first.current) { first.current = false; return; }
-    const c = curtain.current;
-    if (!c || !c.classList.contains("cover")) return;
-    requestAnimationFrame(() => requestAnimationFrame(() => c.classList.remove("cover")));
-  }, [path]);
-
   useEffect(() => {
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const curtain = document.querySelector<HTMLElement>(".curtain");
+    if (curtain && sessionStorage.getItem("alpha_wipe")) {
+      sessionStorage.removeItem("alpha_wipe");
+      curtain.classList.add("cover");
+      if (!reduce) requestAnimationFrame(() => requestAnimationFrame(() => curtain.classList.remove("cover")));
+      else curtain.classList.remove("cover");
+    }
+
     const onClick = (e: MouseEvent) => {
       if (reduce || e.defaultPrevented) return;
       const a = (e.target as Element).closest?.("a[href]") as HTMLAnchorElement | null;
@@ -31,10 +27,10 @@ export function Motion() {
       const url = new URL(a.href, location.href);
       if (url.origin !== location.origin) return;
       if (url.pathname === location.pathname && url.search === location.search) return;
-      if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/static/")) return;
       e.preventDefault();
-      curtain.current?.classList.add("cover");
-      setTimeout(() => router.push(url.pathname + url.search + url.hash), 520);
+      sessionStorage.setItem("alpha_wipe", "1");
+      curtain?.classList.add("cover");
+      setTimeout(() => { location.href = url.href; }, 520);
     };
     const onDown = (e: PointerEvent) => {
       const b = (e.target as Element).closest?.(".btn") as HTMLElement | null;
@@ -52,12 +48,6 @@ export function Motion() {
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("pointerdown", onDown);
     };
-  }, [router]);
-
-  return (
-    <div ref={curtain} className="curtain" aria-hidden="true">
-      <div className="curtain-logo">ALPHA</div>
-      <div className="curtain-line" />
-    </div>
-  );
+  }, []);
+  return null;
 }
