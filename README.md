@@ -76,17 +76,17 @@ data. The backend must provide the same endpoints and JSON as the original Flask
 
 ## Media (S3)
 
-The hero videos, poster and gallery photos are in `public/static/media/`. They can be served from S3,
-from the folder `alpha/media/` in the bucket:
+The hero videos, poster and gallery photos are served from S3, from `s3://atlas-web-cdn/alpha/media/`.
 
-1. Put the AWS values in `.env` (see `.env.example`): `AWS_S3_BUCKET=atlas-web-cdn`, `AWS_S3_REGION=ap-south-1`,
-   `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`.
-2. Upload: `npm run upload:media` (`-- --dry-run` to only list). Only new or changed files are uploaded.
-3. Make sure the files can be opened in a browser, e.g.
-   https://atlas-web-cdn.s3.ap-south-1.amazonaws.com/alpha/media/hero-poster.jpg (the bucket needs public read
-   for `alpha/*`, or a CloudFront address in front of it).
-4. Add `NEXT_PUBLIC_MEDIA_BASE=https://atlas-web-cdn.s3.ap-south-1.amazonaws.com/alpha` to `.env` and rebuild
-   (`npm run build`). Without it the site serves the files itself.
+- **Upload:** `npm run build` first runs `scripts/upload-to-s3.mjs`, which uploads every file in
+  `public/static/media/` that is new or changed. You can also run it by hand: `npm run upload:media`
+  (`npm run upload:media -- --dry-run` only lists). It needs `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`
+  in `.env`; bucket and region default to `atlas-web-cdn` / `ap-south-1` (see `.env.example`).
+- **Website:** pages ask for `/media/<file>` (`src/lib/media.ts`). The route `src/app/media/[...path]/route.ts`
+  sends the browser to a signed S3 address valid for 1 hour, so the bucket does not need to be public.
+  If the keys are missing or a file is not on S3 yet, it serves the site's own copy instead.
+- **Change a video or photo:** replace the file in `public/static/media/` (same name), then build (or run
+  `npm run upload:media`). The website checks S3 again within 10 minutes.
 
-To change a video or photo, replace the file in `public/static/media/` with one of the same name and upload again.
-Fonts stay on the site (fonts from another domain need CORS). Intro music is uploaded from the organiser portal (Music).
+The AWS key needs `s3:PutObject` and `s3:GetObject` on `atlas-web-cdn/alpha/*`. Fonts stay on the site
+(fonts from another domain need CORS). Intro music is uploaded from the organiser portal (Music).

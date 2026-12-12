@@ -4,12 +4,15 @@
  *
  *   public/static/media/hero-desktop.mp4  ->  s3://$AWS_S3_BUCKET/alpha/media/hero-desktop.mp4
  *
- * The site loads them from there once NEXT_PUBLIC_MEDIA_BASE is set (see .env.example).
+ * The website then loads them from S3 through its /media route (src/app/media/[...path]/route.ts).
  * Fonts stay on the site itself: fonts from another domain need CORS on the bucket.
  *
- * Needs: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_S3_BUCKET, AWS_S3_REGION (env or .env file).
+ * Needs: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY (env or .env file). Bucket and region default to
+ *        atlas-web-cdn / ap-south-1; AWS_S3_BUCKET, AWS_S3_REGION and AWS_S3_PREFIX change them.
  * Run:   npm run upload:media              (uploads new and changed files only)
  *        npm run upload:media -- --dry-run (shows what would be uploaded)
+ *        --auto: used by `npm run build`. Skips quietly when no AWS keys are set and never fails the build;
+ *                the website then keeps serving its own copies.
  */
 import { S3Client, HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { createHash } from "node:crypto";
@@ -21,6 +24,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(ROOT, "public", "static", "media");
 const PREFIX = (process.env.AWS_S3_PREFIX || "alpha").replace(/^\/+|\/+$/g, "");
 const DRY = process.argv.includes("--dry-run");
+const AUTO = process.argv.includes("--auto");
 
 // read .env / .env.local if present (values already in the environment win)
 for (const f of [".env", ".env.local"]) {
@@ -32,14 +36,12 @@ for (const f of [".env", ".env.local"]) {
   }
 }
 
-const BUCKET = process.env.AWS_S3_BUCKET;
-const REGION = process.env.AWS_S3_REGION || process.env.AWS_REGION;
+const BUCKET = process.env.AWS_S3_BUCKET || "atlas-web-cdn";
+const REGION = process.env.AWS_S3_REGION || process.env.AWS_REGION || "ap-south-1";
 const missing = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"].filter((k) => !process.env[k]);
-if (!BUCKET) missing.push("AWS_S3_BUCKET");
-if (!REGION) missing.push("AWS_S3_REGION");
 if (missing.length) {
-  console.error(`Missing: ${missing.join(", ")}. Set them in the environment or in .env.`);
-  process.exit(1);
+  console[AUTO ? "log" : "error"](`[media] S3 upload skipped: ${missing.join(", ")} not set (env or .env).`);
+  process.exit(AUTO ? 0 : 1);
 }
 
 const TYPES = {
@@ -57,30 +59,36 @@ const s3 = new S3Client({ region: REGION });
 const files = walk(SRC);
 let uploaded = 0, skipped = 0;
 
-for (const file of files) {
-  const key = `${PREFIX}/media/${relative(SRC, file).split(sep).join("/")}`;
-  const body = readFileSync(file);
-  const md5 = createHash("md5").update(body).digest("hex");
-  let same = false;
-  try {
-    const head = await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }));
-    same = head.ETag === `"${md5}"`;
-  } catch (e) {
-    // 404: not uploaded yet. 403: same, when the key may not list the bucket (S3 hides missing files then).
-    if (![403, 404].includes(e.$metadata?.httpStatusCode)) throw e;
+try {
+  for (const file of files) {
+    const key = `${PREFIX}/media/${relative(SRC, file).split(sep).join("/")}`;
+    const body = readFileSync(file);
+    const md5 = createHash("md5").update(body).digest("hex");
+    let same = false;
+    try {
+      const head = await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }));
+      same = head.ETag === `"${md5}"`;
+    } catch (e) {
+      // 404: not uploaded yet. 403: same, when the key may not list the bucket (S3 hides missing files then).
+      if (![403, 404].includes(e.$metadata?.httpStatusCode)) throw e;
+    }
+    if (same) { skipped++; console.log(`same      ${key}`); continue; }
+    console.log(`${DRY ? "would put" : "upload   "} ${key}  (${(body.length / 1024).toFixed(0)} KB)`);
+    if (!DRY) {
+      await s3.send(new PutObjectCommand({
+        Bucket: BUCKET, Key: key, Body: body,
+        ContentType: TYPES[extname(file).toLowerCase()] || "application/octet-stream",
+        CacheControl: "public, max-age=31536000",
+      }));
+    }
+    uploaded++;
   }
-  if (same) { skipped++; console.log(`same      ${key}`); continue; }
-  console.log(`${DRY ? "would put" : "upload   "} ${key}  (${(body.length / 1024).toFixed(0)} KB)`);
-  if (!DRY) {
-    await s3.send(new PutObjectCommand({
-      Bucket: BUCKET, Key: key, Body: body,
-      ContentType: TYPES[extname(file).toLowerCase()] || "application/octet-stream",
-      CacheControl: "public, max-age=31536000",
-    }));
-  }
-  uploaded++;
+
+} catch (e) {
+  console.error(`[media] S3 upload failed: ${e.Code || e.name}: ${e.message}`);
+  if (AUTO) { console.error("[media] The website keeps serving its own copies of the missing files."); process.exit(0); }
+  process.exit(1);
 }
 
 console.log(`\n${DRY ? "Would upload" : "Uploaded"} ${uploaded}, unchanged ${skipped}.`);
 console.log(`Files are at https://${BUCKET}.s3.${REGION}.amazonaws.com/${PREFIX}/media/`);
-console.log(`Set NEXT_PUBLIC_MEDIA_BASE=https://${BUCKET}.s3.${REGION}.amazonaws.com/${PREFIX} and rebuild to use them.`);
