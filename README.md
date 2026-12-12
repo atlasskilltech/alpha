@@ -1,11 +1,21 @@
 # ALPHA Sports Fest · Frontend (Next.js + TypeScript + Tailwind CSS)
 
-This is the website, CL/ACL portal, entry passes, leaderboard and organiser portal of ALPHA Sports Fest,
-rebuilt from the original Flask app as a Next.js app. Styling uses Tailwind utility classes only.
-`src/app/globals.css` holds the Tailwind theme (colours, fonts, animations) and no component styles.
+The website, CL/ACL portal, entry passes, leaderboard and organiser portal of ALPHA Sports Fest, rebuilt
+from the original Flask app as a Next.js (App Router) + TypeScript app.
 
-The backend and database are not connected yet. Until they are, the site runs in **preview mode** on
-demo data kept in your browser, so every page and button can be tried.
+The design, colours and animations are the same as the original site:
+
+- **Markup:** every page renders the original HTML as JSX, with the same classes and ids.
+- **Styles:** `src/app/alpha.css` is the original `style.css` + `fonts.css`, unchanged. Tailwind CSS is
+  loaded without its reset (preflight), so it can be used for new work without changing how the original
+  pages look. The site colours and fonts are also Tailwind theme tokens (`bg-bg`, `text-cyan`, `font-display`, …).
+- **Animations:** the original scripts (intro, bookshelf, 3D countdown cubes, particles, cursor, tilt,
+  page curtain, celebration, QR scanner…) are ported to TypeScript in `src/legacy/`. Each runs once its
+  page is on screen and is cleaned up when you leave the page.
+
+The backend and database are not connected yet. Until they are, the site runs in **preview mode**: the
+same API is answered in the browser from demo data (`src/lib/mock/server.ts`, kept in localStorage).
+Like the live site today, every event starts as "Coming Soon" and there are no registrations.
 
 ## Run it
 
@@ -17,16 +27,28 @@ npm run build && npm start
 
 ## Pages
 
-| Page | URL | Who |
+| Page | URL | Original file |
 |---|---|---|
-| Website (intro, hero video, countdown, events bookshelf, CL Meet, Legacy, How it works) | `/` | Everyone |
-| Register (explains that the CL/ACL registers participants) | `/register?event=football` | Participants |
-| CL / ACL portal: sign up, log in, register participants and teams, list, WhatsApp, resend, delete | `/rep` | CL / ACL |
-| Entry pass with QR, download, print, share | `/ticket/<token>` | Participant |
-| My Events (`/my-tickets` redirects here) | `/my-events` | Participant / CL / ACL |
-| Live leaderboard + find my position | `/leaderboard` | Everyone |
-| Organiser portal | `/admin` | Super Admin, Admin Department |
-| CL Meet shortcut | `/clmeet` → `/rep?event=cl-meet` | CL / ACL |
+| Website (intro, hero video, countdown, events bookshelf, CL Meet, Legacy, How it works) | `/` | `index.html` + `intro.js`, `shelf.js`, `home.js`, `countdown.js`, `fx.js`, `fx2.js`, `cursor.js` |
+| How to register | `/register` | `register.html` |
+| CL / ACL portal | `/rep` (`/clmeet` → `/rep?event=cl-meet`) | `rep.html` + `rep.js`, `celebrate.js` |
+| Entry pass with QR | `/ticket/<token>` | `ticket.html` + `ticket.js` |
+| My Events (`/my-tickets` redirects here) | `/my-events` | `my-tickets.html` |
+| Live leaderboard | `/leaderboard` | `leaderboard.html` + `leaderboard.js` |
+| Organiser portal | `/admin` | `admin.html` + `admin.js` |
+
+Every page also runs `common.js` (`src/legacy/common.ts`) and `motion.js` (`src/legacy/Motion.tsx`).
+
+## Code layout
+
+```
+src/app/              routes (page.tsx files) and global CSS
+src/legacy/pages/     the markup of each original page, as React components
+src/legacy/*.ts       the original scripts, ported to TypeScript
+src/lib/api.ts        every API call goes through here (real backend or preview mode)
+src/lib/mock/         preview-mode backend (a port of the Flask rules)
+public/static/        fonts, hero video, poster, gallery photos (same paths as the original)
+```
 
 ## Preview mode logins (demo data only)
 
@@ -37,15 +59,15 @@ npm run build && npm start
 | CL (Atlas SkillTech University) | `cl@atlas.demo`, PIN `246810` |
 | ACL (Northpoint College) | `acl@northpoint.demo`, PIN `135790` |
 
-Admin portal → Access → **Reset demo data** restores the starting data.
+To try registering, log in to `/admin` → Events → **Open all registrations** first.
+To start over, clear the browser's site data (localStorage key `alpha.preview.db.v2`).
 
 ## Connecting the backend later
 
-All requests go through `src/lib/api.ts`. Set `NEXT_PUBLIC_API_BASE` (see `.env.example`) and the site
-calls the real server instead of the demo data. The backend must provide the same endpoints and JSON as the
-original Flask app (`/api/events`, `/api/rep/*`, `/api/admin/*`, …). The expected shapes are in
-`src/lib/types.ts`, and `src/lib/mock/server.ts` is a working reference of every rule (validation,
-team sizes, CL Meet pairing, check-in codes, ranking).
+Set `NEXT_PUBLIC_API_BASE` (see `.env.example`) and the site calls the real server instead of the demo
+data. The backend must provide the same endpoints and JSON as the original Flask app (`/api/events`,
+`/api/rep/*`, `/api/admin/*`, …). The expected shapes are in `src/lib/types.ts`, and
+`src/lib/mock/server.ts` is a working reference of every rule.
 
 - Logins use cookies, so requests are sent with `credentials: "include"`. A backend on another domain must
   allow CORS with credentials for the site's address.
@@ -54,4 +76,6 @@ team sizes, CL Meet pairing, check-in codes, ranking).
 
 ## Media
 
-See `public/media/README.md` for the hero video, aftermovie and gallery photo files.
+`public/static/media/` holds `hero-desktop.mp4`, `hero-mobile.mp4`, `hero-poster.jpg` and
+`photos/legacy-01.webp` … `legacy-12.webp`. Replace them with files of the same names to change them.
+Intro music is uploaded from the organiser portal (Music).

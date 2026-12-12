@@ -1,13 +1,8 @@
 import type { Metadata } from "next";
-import { PageShell } from "@/components/site/PageShell";
-import { MyEvents } from "@/components/ticket/MyEvents";
+import Page from "@/legacy/pages/MyEventsPage";
 
-export const metadata: Metadata = { title: "My Events" };
+export const metadata: Metadata = { title: "My Events · ALPHA" };
 
-export default function MyEventsPage() {
-  return (
-    <PageShell>
-      <MyEvents />
-    </PageShell>
-  );
+export default function Route() {
+  return <Page />;
 }

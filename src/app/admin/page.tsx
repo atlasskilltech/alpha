@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
-import { AdminApp } from "@/components/admin/AdminApp";
+import { AdminPage } from "@/legacy/pages/AdminPage";
 
-export const metadata: Metadata = { title: "Organiser Portal", robots: { index: false } };
+export const metadata: Metadata = {
+  title: { absolute: "Admin · ALPHA" },
+  robots: { index: false, follow: false },
+};
 
-export default function AdminPage() {
-  return <AdminApp />;
+export default function Page() {
+  return <AdminPage />;
 }

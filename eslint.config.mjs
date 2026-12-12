@@ -9,6 +9,12 @@ const eslintConfig = defineConfig([
     // Pages read browser-only values (window, localStorage, media queries) after mount.
     rules: { "react-hooks/set-state-in-effect": "warn" },
   },
+  {
+    // The ported pages use plain <a> links like the original site; src/legacy/Motion.tsx plays the
+    // curtain transition on them and then navigates with the Next.js router.
+    files: ["src/legacy/**"],
+    rules: { "@next/next/no-html-link-for-pages": "off" },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

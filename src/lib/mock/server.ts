@@ -42,7 +42,7 @@ interface DB {
 
 interface Session { admin?: boolean; role?: "super" | "dept"; rep?: { college_id: number; role: "CL" | "ACL" } }
 
-const KEY = "alpha.preview.db.v1";
+const KEY = "alpha.preview.db.v2";
 const SKEY = "alpha.preview.session.v1";
 export const FEST_NAME = "ALPHA Sports Fest";
 const SUPER_PASSWORD = "alpha@admin";
@@ -105,15 +105,15 @@ let cache: DB | null = null;
 function seed(): DB {
   const db: DB = { v: 1, seq: {}, events: [], colleges: [], registrations: [], outbox: [], paragraphs: [], settings: {}, music: [] };
   const id = (t: string) => (db.seq[t] = (db.seq[t] || 0) + 1);
-  const demoOpen = new Set(["table-tennis", "valorant", "football", "badminton", "fifa"]);
-  SEED_EVENTS.forEach(([slug, name, category, kind, tmin, tmax, desc, group], i) => {
-    const open = demoOpen.has(slug);
-    db.events.push({ id: id("events"), slug, name, category, kind, team_min: tmin, team_max: tmax, description: desc,
-      venue: "", event_date: "", capacity: 0, reg_open: open ? 1 : 0, status: slug === "football" ? "live" : "upcoming",
-      sort: i, group_name: group, reg_status: open ? "open" : slug === "pool" ? "closed" : "coming_soon", archived: 0 });
+  // Same as the live site today: every event is "Coming Soon" until the admin opens registration
+  // (Admin → Events, or the registration window). Descriptions are added later by the organisers.
+  SEED_EVENTS.forEach(([slug, name, category, kind, tmin, tmax, , group], i) => {
+    db.events.push({ id: id("events"), slug, name, category, kind, team_min: tmin, team_max: tmax, description: "",
+      venue: "", event_date: "", capacity: 0, reg_open: 0, status: "upcoming",
+      sort: i, group_name: group, reg_status: "coming_soon", archived: 0 });
   });
   db.events.push({ id: id("events"), slug: "cl-meet", name: "CL Meet", category: "Pre-Fest Meet", kind: "pair", team_min: 2, team_max: 2,
-    description: "", venue: "", event_date: "", capacity: 0, reg_open: 1, status: "upcoming", sort: 100, group_name: "Pre-Fest", reg_status: "open", archived: 0 });
+    description: "", venue: "", event_date: "", capacity: 0, reg_open: 0, status: "upcoming", sort: 100, group_name: "Pre-Fest", reg_status: "coming_soon", archived: 0 });
 
   const colleges: [string, string, string, string, string, string, string, string][] = [
     ["Atlas SkillTech University", "Aarav Mehta", "cl@atlas.demo", "9820000001", "Isha Kapoor", "acl@atlas.demo", "9820000002", "246810"],
@@ -125,30 +125,11 @@ function seed(): DB {
       acl_name: an, acl_email: ae, acl_phone: ap, active: 1, created_at: nowIso(), college_pin: pin, pin_set_at: nowIso() });
   });
 
-  const ev = (slug: string) => db.events.find((e) => e.slug === slug)!;
-  const addReg = (slug: string, cid: number, name: string, email: string, team = "", members: Row[] = [], points: number | null = null, checked = false) => {
-    const col = db.colleges.find((c) => c.id === cid)!;
-    db.registrations.push({ id: id("registrations"), ref: "ALP-" + rand(6), token: token(), event_id: ev(slug).id, college_id: cid,
-      registered_by: `CL · ${col.cl_name}`, name, email, phone: "98" + rand(8, "0123456789"), college: col.name, dept_year: "",
-      team_name: team, members: JSON.stringify(members), points, checked_in_at: checked ? nowIso() : null, created_at: nowIso() });
-  };
-  addReg("football", 1, "Vihaan Rao", "vihaan@atlas.demo", "Atlas Strikers", [
-    { name: "Arjun N", phone: "9811111111" }, { name: "Dev K", phone: "9811111112" }, { name: "Neil P", phone: "9811111113" },
-    { name: "Om S", phone: "9811111114" }, { name: "Yash T", phone: "9811111115" }, { name: "Zaid M", phone: "9811111116" }], 9, true);
-  addReg("football", 2, "Aditya Jain", "aditya@northpoint.demo", "North FC", [
-    { name: "Ravi", phone: "9811111117" }, { name: "Sam", phone: "9811111118" }, { name: "Tej", phone: "9811111119" },
-    { name: "Uday", phone: "9811111120" }, { name: "Varun", phone: "9811111121" }, { name: "Wasim", phone: "9811111122" }], 6);
-  addReg("table-tennis", 1, "Ananya Gupta", "ananya@atlas.demo", "", [], 12, true);
-  addReg("table-tennis", 2, "Tara Nair", "tara@northpoint.demo", "", [], 15);
-  addReg("table-tennis", 3, "Kiaan Bose", "kiaan@riverside.demo", "", [], 7);
-  addReg("badminton", 1, "Ananya Gupta", "ananya@atlas.demo", "", [], 10);
-  addReg("fifa", 2, "Rehan Ali", "rehan@northpoint.demo");
-
-  db.paragraphs.push({ id: id("paragraphs"), section: "hero", body: "Fifteen sports. One arena. Colleges from across the city compete for the ALPHA crown.", position: 1, created_at: nowIso() });
+  // No registrations yet, like the live site. CLs/ACLs add them from /rep once registration opens.
 
   const target = Date.now() + 1000 * 60 * 60 * 24 * 23 + 1000 * 60 * 60 * 5;
   db.settings = {
-    countdown_enabled: "1", countdown_label: "Fest starts in", countdown_target: String(target), countdown_start: String(Date.now() - 1000 * 60 * 60 * 24 * 9),
+    countdown_enabled: "0", countdown_label: "Fest starts in", countdown_target: String(target), countdown_start: String(Date.now() - 1000 * 60 * 60 * 24 * 9),
     dept_password: "dept@alpha", notify_channels: JSON.stringify(["email", "whatsapp"]), sheet_webhook: "", sheet_last_status: "Not synced yet", music_track: "",
   };
   return db;

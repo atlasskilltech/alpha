@@ -1,5 +1,5 @@
-import { HomeClient } from "@/components/home/HomeClient";
+import HomePage from "@/legacy/pages/HomePage";
 
-export default function Home() {
-  return <HomeClient />;
+export default function Page() {
+  return <HomePage />;
 }

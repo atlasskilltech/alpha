@@ -47,6 +47,23 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
+/**
+ * Same behaviour as the original common.js `api(path, opts)`: POST when a body is given,
+ * throws an Error carrying `status` and `data` when the server answers with an error.
+ */
+export async function legacyApi<T = any>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const method = opts.method || (opts.body !== undefined ? "POST" : "GET");
+  const { status, data } = await raw(method, path, opts.body);
+  if (status >= 400) {
+    const d = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+    const err = new Error(String(d.error || d.message || "Something went wrong")) as Error & { status: number; data: unknown };
+    err.status = status;
+    err.data = d;
+    throw err;
+  }
+  return data as T;
+}
+
 const get = <T>(p: string) => call<T>("GET", p);
 const post = <T>(p: string, b: unknown = {}) => call<T>("POST", p, b);
 const put = <T>(p: string, b: unknown = {}) => call<T>("PUT", p, b);

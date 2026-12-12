@@ -1,17 +1,8 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
-import { PageShell } from "@/components/site/PageShell";
-import { Spinner } from "@/components/ui/Card";
-import { RegisterInfo } from "@/components/rep/RegisterInfo";
+import Page from "@/legacy/pages/RegisterPage";
 
-export const metadata: Metadata = { title: "Register" };
+export const metadata: Metadata = { title: "Register · ALPHA" };
 
-export default function RegisterPage() {
-  return (
-    <PageShell>
-      <Suspense fallback={<div className="grid place-items-center py-24"><Spinner /></div>}>
-        <RegisterInfo />
-      </Suspense>
-    </PageShell>
-  );
+export default function Route() {
+  return <Page />;
 }
