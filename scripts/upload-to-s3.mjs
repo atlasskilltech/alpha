@@ -4,7 +4,7 @@
  *
  *   public/static/media/hero-desktop.mp4  ->  s3://$AWS_S3_BUCKET/alpha/media/hero-desktop.mp4
  *
- * The website then loads them from S3 through its /media route (src/app/media/[...path]/route.ts).
+ * The website loads them straight from S3 (src/lib/media.ts).
  * Fonts stay on the site itself: fonts from another domain need CORS on the bucket.
  *
  * Needs: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY (env or .env file). Bucket and region default to
@@ -78,7 +78,7 @@ try {
       await s3.send(new PutObjectCommand({
         Bucket: BUCKET, Key: key, Body: body,
         ContentType: TYPES[extname(file).toLowerCase()] || "application/octet-stream",
-        CacheControl: "public, max-age=31536000",
+        CacheControl: "public, max-age=86400",
       }));
     }
     uploaded++;

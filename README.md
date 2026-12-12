@@ -82,11 +82,12 @@ The hero videos, poster and gallery photos are served from S3, from `s3://atlas-
   `public/static/media/` that is new or changed. You can also run it by hand: `npm run upload:media`
   (`npm run upload:media -- --dry-run` only lists). It needs `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`
   in `.env`; bucket and region default to `atlas-web-cdn` / `ap-south-1` (see `.env.example`).
-- **Website:** pages ask for `/media/<file>` (`src/lib/media.ts`). The route `src/app/media/[...path]/route.ts`
-  sends the browser to a signed S3 address valid for 1 hour, so the bucket does not need to be public.
-  If the keys are missing or a file is not on S3 yet, it serves the site's own copy instead.
+- **Website:** pages load the files straight from S3, e.g.
+  `https://atlas-web-cdn.s3.ap-south-1.amazonaws.com/alpha/media/hero-desktop.mp4` (`src/lib/media.ts`).
+  The `alpha/*` files must be publicly readable. `NEXT_PUBLIC_MEDIA_BASE` can point to another address
+  (e.g. CloudFront) for the same files.
 - **Change a video or photo:** replace the file in `public/static/media/` (same name), then build (or run
-  `npm run upload:media`). The website checks S3 again within 10 minutes.
+  `npm run upload:media`). Browsers may keep the old file for up to a day.
 
-The AWS key needs `s3:PutObject` and `s3:GetObject` on `atlas-web-cdn/alpha/*`. Fonts stay on the site
+The AWS key needs `s3:PutObject` and `s3:GetObject` (to skip unchanged files) on `atlas-web-cdn/alpha/*`. Fonts stay on the site
 (fonts from another domain need CORS). Intro music is uploaded from the organiser portal (Music).

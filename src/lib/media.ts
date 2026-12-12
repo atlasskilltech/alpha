@@ -1,9 +1,9 @@
 /**
- * Address of a media file (videos, poster, gallery photos).
- * By default it is /media/<file>, which serves the file from S3 (src/app/media/[...path]/route.ts).
- * NEXT_PUBLIC_MEDIA_BASE (e.g. a public CDN address for the bucket's alpha folder) makes the browser load
- * `<base>/media/<file>` directly instead.
+ * Address of a media file (hero videos, poster, gallery photos) on S3: s3://atlas-web-cdn/alpha/media/<file>.
+ * The files are uploaded by `npm run build` (scripts/upload-to-s3.mjs) from public/static/media/.
+ * NEXT_PUBLIC_MEDIA_BASE changes the address (e.g. a CloudFront domain); it must contain media/<file>.
  */
-const BASE = (process.env.NEXT_PUBLIC_MEDIA_BASE || "").replace(/\/+$/, "");
+const S3_BASE = "https://atlas-web-cdn.s3.ap-south-1.amazonaws.com/alpha";
+const BASE = (process.env.NEXT_PUBLIC_MEDIA_BASE || S3_BASE).replace(/\/+$/, "");
 
-export const media = (path: string) => (BASE ? `${BASE}/media/${path}` : `/media/${path}`);
+export const media = (path: string) => `${BASE}/media/${path}`;
