@@ -1,6 +1,7 @@
 /** Port of static/home.js: event names strip + orbit, registration status, gallery, lightbox, hero video. */
 import { api, esc, statusPill, Scope } from "./common";
 import type { ShelfEvent } from "./shelf";
+import { media } from "@/lib/media";
 
 // Scrolling strip and orbit always show the current event names (no hard-coded list)
 function paintNames(list: ShelfEvent[]) {
@@ -42,7 +43,7 @@ export function initHome(scope: Scope, renderShelf: (list: ShelfEvent[]) => void
   }
 
   // Gallery: legacy photos with varied tile sizes
-  const PHOTOS = Array.from({ length: 12 }, (_, i) => `/static/media/photos/legacy-${String(i + 1).padStart(2, "0")}.webp`);
+  const PHOTOS = Array.from({ length: 12 }, (_, i) => media(`photos/legacy-${String(i + 1).padStart(2, "0")}.webp`));
   const SIZES = ["w2", "", "", "", "", "h2", "", "", "w2", "", "", ""];
   const gallery = document.getElementById("gallery");
   if (gallery) {

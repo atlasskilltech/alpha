@@ -74,8 +74,19 @@ data. The backend must provide the same endpoints and JSON as the original Flask
 - Music upload is `multipart/form-data` with a `file` field to `POST /api/admin/music`.
 - `GET /api/admin/export.csv` and `/api/admin/backup.json` return file contents.
 
-## Media
+## Media (S3)
 
-`public/static/media/` holds `hero-desktop.mp4`, `hero-mobile.mp4`, `hero-poster.jpg` and
-`photos/legacy-01.webp` … `legacy-12.webp`. Replace them with files of the same names to change them.
-Intro music is uploaded from the organiser portal (Music).
+The hero videos, poster and gallery photos are in `public/static/media/`. They can be served from S3,
+from the folder `alpha/media/` in the bucket:
+
+1. Put the AWS values in `.env` (see `.env.example`): `AWS_S3_BUCKET=atlas-web-cdn`, `AWS_S3_REGION=ap-south-1`,
+   `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`.
+2. Upload: `npm run upload:media` (`-- --dry-run` to only list). Only new or changed files are uploaded.
+3. Make sure the files can be opened in a browser, e.g.
+   https://atlas-web-cdn.s3.ap-south-1.amazonaws.com/alpha/media/hero-poster.jpg (the bucket needs public read
+   for `alpha/*`, or a CloudFront address in front of it).
+4. Add `NEXT_PUBLIC_MEDIA_BASE=https://atlas-web-cdn.s3.ap-south-1.amazonaws.com/alpha` to `.env` and rebuild
+   (`npm run build`). Without it the site serves the files itself.
+
+To change a video or photo, replace the file in `public/static/media/` with one of the same name and upload again.
+Fonts stay on the site (fonts from another domain need CORS). Intro music is uploaded from the organiser portal (Music).

@@ -8,6 +8,7 @@ import { initHome } from "../home";
 import { initFx } from "../fx";
 import { initFx2 } from "../fx2";
 import { initCountdown } from "../countdown";
+import { media } from "@/lib/media";
 
 const FACES = (
   <>
@@ -70,9 +71,9 @@ export default function HomePage() {
       </header>
 
       <section className="hero" id="top">
-        <video id="heroVideo" autoPlay muted loop playsInline preload="auto" poster="/static/media/hero-poster.jpg" aria-hidden="true">
-          <source src="/static/media/hero-desktop.mp4" type="video/mp4" media="(min-width: 769px)" />
-          <source src="/static/media/hero-mobile.mp4" type="video/mp4" />
+        <video id="heroVideo" autoPlay muted loop playsInline preload="auto" poster={media("hero-poster.jpg")} aria-hidden="true">
+          <source src={media("hero-desktop.mp4")} type="video/mp4" media="(min-width: 769px)" />
+          <source src={media("hero-mobile.mp4")} type="video/mp4" />
         </video>
         <div className="wrap">
           <div className="hero-chip"><span className="dot" id="regDot" /><span id="regText">Checking registration status…</span></div>
@@ -151,7 +152,7 @@ export default function HomePage() {
 
         <div className="wrap">
           <div className="card aftermovie">
-            <video controls playsInline preload="metadata" poster="/static/media/hero-poster.jpg" src="/static/media/hero-desktop.mp4" />
+            <video controls playsInline preload="metadata" poster={media("hero-poster.jpg")} src={media("hero-desktop.mp4")} />
           </div>
         </div>
       </section>
