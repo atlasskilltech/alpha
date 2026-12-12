@@ -1,0 +1,24 @@
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  cacheComponents: true,
+  agentRules: false,
+  experimental: { agentUpgrade: false },
+  partialPrefetching: true,
+  turbopack: {
+    rules: {
+      "*.css": {
+        loaders: ["@tailwindcss/turbopack"],
+        as: "*.css",
+      },
+    },
+  },
+  async redirects() {
+    return [
+      { source: "/my-tickets", destination: "/my-events", permanent: false },
+      { source: "/clmeet", destination: "/rep?event=cl-meet", permanent: false },
+    ];
+  },
+};
+
+export default nextConfig;
