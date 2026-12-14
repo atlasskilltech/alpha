@@ -106,7 +106,14 @@ export function initAdmin(scope: Scope) {
   async function boot() {
     const me = await api("/api/admin/me");
     if (!alive) return;
-    if (me.admin) showApp(); else $("#login").classList.remove("hidden");
+    if (me.admin) { showApp(); return; }
+    $("#login").classList.remove("hidden");
+    const params = new URLSearchParams(location.search);
+    const gErr = params.get("login_error");
+    if (gErr) {
+      $("#loginErr").innerHTML = `<div class="errbox">${esc(gErr)}</div>`;
+      history.replaceState(null, "", location.pathname);
+    }
   }
   function showApp() {
     $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");

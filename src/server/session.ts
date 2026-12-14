@@ -9,6 +9,7 @@ import { getSetting, setSetting } from "./db";
 export interface SessionData {
   admin?: boolean;
   role?: "super" | "dept";
+  email?: string; // set when an admin signed in with Google
   rep?: { college_id: number; role: "CL" | "ACL" };
 }
 

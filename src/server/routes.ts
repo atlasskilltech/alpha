@@ -411,20 +411,77 @@ on("POST", "/api/rep/registrations/:id/resend", rep(async (c, col) => {
 }));
 
 // ------------------------------------------------------------------ admin login
-const ADMIN_PASSWORD = () => process.env.ALPHA_ADMIN_PASSWORD || "alpha@admin";
+// Super Admin signs in with Google (only emails in the admin_users table). The Admin Department uses its password.
+const google = {
+  get id() { return process.env.GOOGLE_CLIENT_ID || ""; },
+  get secret() { return process.env.GOOGLE_CLIENT_SECRET || ""; },
+  get redirect() { return process.env.GOOGLE_REDIRECT_URI || ""; },
+  get on() { return Boolean(this.id && this.secret && this.redirect); },
+};
+const STATE_COOKIE = "alpha_oauth_state";
+
+function redirect(to: string, cookies: string[] = []) {
+  const res = new Response(null, { status: 302, headers: { Location: to, "Cache-Control": "no-store" } });
+  for (const ck of cookies) res.headers.append("Set-Cookie", ck);
+  return res;
+}
+const isHttps = (req: Request) => (req.headers.get("x-forwarded-proto") || new URL(req.url).protocol.replace(":", "")) === "https";
+const stateCookie = (req: Request, v: string, maxAge: number) =>
+  `${STATE_COOKIE}=${v}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${isHttps(req) ? "; Secure" : ""}`;
+const loginError = (req: Request, msg: string) =>
+  redirect("/admin?login_error=" + encodeURIComponent(msg), [stateCookie(req, "", 0)]);
+
+on("GET", "/api/auth/google", async (c) => {
+  if (!google.on) return loginError(c.req, "Google sign-in is not set up on the server yet.");
+  const state = tokenUrlsafe(24);
+  const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  url.search = new URLSearchParams({ client_id: google.id, redirect_uri: google.redirect, response_type: "code",
+    scope: "openid email profile", state, prompt: "select_account" }).toString();
+  return redirect(url.toString(), [stateCookie(c.req, state, 600)]);
+});
+
+const googleCallback: Handler = async (c) => {
+  const sp = c.url.searchParams;
+  if (sp.get("error")) return loginError(c.req, "Google sign-in was cancelled.");
+  const want = (c.req.headers.get("cookie") || "").split(/;\s*/).find((x) => x.startsWith(STATE_COOKIE + "="))?.slice(STATE_COOKIE.length + 1);
+  const code = sp.get("code") || "", state = sp.get("state") || "";
+  if (!google.on || !code || !want || !sameText(state, want)) return loginError(c.req, "Sign-in expired. Please try again.");
+
+  const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ code, client_id: google.id, client_secret: google.secret, redirect_uri: google.redirect, grant_type: "authorization_code" }),
+  });
+  const tok = await tokenRes.json().catch(() => ({}));
+  if (!tokenRes.ok || !tok.id_token) {
+    console.error("[alpha] Google token exchange failed:", tokenRes.status, tok.error, tok.error_description);
+    return loginError(c.req, "Google sign-in failed. Please try again.");
+  }
+  // The ID token comes straight from Google over HTTPS in exchange for our secret, so its claims can be read directly.
+  let claims: Row = {};
+  try { claims = JSON.parse(Buffer.from(String(tok.id_token).split(".")[1], "base64url").toString("utf8")); } catch { /* checked below */ }
+  const email = String(claims.email || "").toLowerCase();
+  const issOk = claims.iss === "https://accounts.google.com" || claims.iss === "accounts.google.com";
+  if (!issOk || claims.aud !== google.id || !email || claims.email_verified !== true || Number(claims.exp) * 1000 < Date.now()) {
+    return loginError(c.req, "Google sign-in failed. Please try again.");
+  }
+  const user = await one("SELECT * FROM admin_users WHERE email=? AND active=1", [email]);
+  if (!user) return loginError(c.req, `${email} does not have organiser access.`);
+  await run("UPDATE admin_users SET last_login_at=?, name=? WHERE id=?", [nowIso(), clean(claims.name || user.name || "", 255), user.id]);
+  c.s = { admin: true, role: user.role === "dept" ? "dept" : "super", email };
+  return redirect("/admin", [await sessionCookie(c.s, c.req), stateCookie(c.req, "", 0)]);
+};
+on("GET", "/api/auth/google/callback", googleCallback);
+on("GET", "/api/auth/callback/google", googleCallback);
+
 const sameText = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
 
 on("POST", "/api/admin/login", async (c) => {
   const pw = String((await c.body()).password ?? "");
   const key = "admin:" + c.ip;
   if (throttled(key, 10, 900)) return json({ error: "Too many attempts. Try again in 15 minutes." }, 429);
-  if (sameText(pw, ADMIN_PASSWORD())) {
-    c.s.admin = true; c.s.role = "super"; c.dirty = true;
-    return json({ ok: true, role: "super" });
-  }
   const dh = await getSetting("dept_password_hash");
-  if (dh && (await checkPassword(dh, pw))) {
-    c.s.admin = true; c.s.role = "dept"; c.dirty = true;
+  if (pw && dh && (await checkPassword(dh, pw))) {
+    c.s.admin = true; c.s.role = "dept"; delete c.s.email; c.dirty = true;
     return json({ ok: true, role: "dept" });
   }
   hit(key);
@@ -433,7 +490,8 @@ on("POST", "/api/admin/login", async (c) => {
 
 on("POST", "/api/admin/logout", async (c) => { c.s = {}; c.dirty = true; return json({ ok: true }); });
 
-on("GET", "/api/admin/me", async (c) => json({ admin: Boolean(c.s.admin), role: c.s.admin ? c.s.role ?? null : null }));
+on("GET", "/api/admin/me", async (c) => json({ admin: Boolean(c.s.admin), role: c.s.admin ? c.s.role ?? null : null,
+  email: c.s.admin ? c.s.email ?? null : null, google: google.on }));
 
 // ------------------------------------------------------------------ admin: dashboard & registrations
 on("GET", "/api/admin/stats", admin(async () => {

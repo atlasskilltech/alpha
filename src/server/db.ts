@@ -120,7 +120,15 @@ const SCHEMA = [
     id INT AUTO_INCREMENT PRIMARY KEY, section VARCHAR(40) NOT NULL, body TEXT NOT NULL,
     position INT DEFAULT 0, created_at VARCHAR(32)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS admin_users (
+    id INT AUTO_INCREMENT PRIMARY KEY, email VARCHAR(190) NOT NULL UNIQUE, name VARCHAR(255) DEFAULT '',
+    role VARCHAR(10) NOT NULL DEFAULT 'super', active TINYINT NOT NULL DEFAULT 1,
+    created_at VARCHAR(32), last_login_at VARCHAR(32)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 ];
+
+/** The first Super Admin, added once when the admin_users table is empty. Sign-in is with Google. */
+const FIRST_SUPER_ADMIN = "faizan.shaikh@atlasuniversity.edu.in";
 
 // slug, name, category, kind, team_min, team_max, group  (descriptions are added later by the organisers)
 export const SEED_EVENTS: [string, string, string, string, number, number, string][] = [
@@ -162,6 +170,10 @@ async function initDb() {
         await c.query(`INSERT INTO events (slug,name,category,kind,team_min,team_max,description,group_name,reg_status,reg_open,sort,archived)
                        VALUES (?,?,?,?,?,?,'',?, 'coming_soon', 0, ?, 0)`, [slug, name, category, kind, tmin, tmax, group, i]);
       }
+    }
+    const [admins] = await c.query<RowDataPacket[]>("SELECT 1 FROM admin_users LIMIT 1");
+    if (!admins.length) {
+      await c.query("INSERT INTO admin_users (email, role, active, created_at) VALUES (?, 'super', 1, ?)", [FIRST_SUPER_ADMIN, nowIso()]);
     }
     const [cl] = await c.query<RowDataPacket[]>("SELECT 1 FROM events WHERE slug='cl-meet'");
     if (!cl.length) {
