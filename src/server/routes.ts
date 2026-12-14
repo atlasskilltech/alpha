@@ -472,6 +472,7 @@ const googleCallback: Handler = async (c) => {
 };
 on("GET", "/api/auth/google/callback", googleCallback);
 on("GET", "/api/auth/callback/google", googleCallback);
+on("GET", "/auth/google/callback", googleCallback); // GOOGLE_REDIRECT_URI without /api
 
 const sameText = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
 

@@ -60,7 +60,7 @@ public/static/        fonts, hero video, poster, gallery photos (same paths as t
 - **Tables** (`events`, `colleges`, `registrations`, `outbox`, `settings`, `paragraphs`, `admin_users`) are created on the
   first request, and the sports list is added. The database user needs CREATE and ALTER rights for that.
 - **Logins:** the Super Admin signs in with Google (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
-  `GOOGLE_REDIRECT_URI`, redirect path `/api/auth/google/callback`). Only active emails in the `admin_users`
+  `GOOGLE_REDIRECT_URI`, redirect path `/auth/google/callback` or `/api/auth/google/callback`). Only active emails in the `admin_users`
   table can sign in; the first Super Admin is added when that table is empty. To add another, insert a row:
   `INSERT INTO admin_users (email, role) VALUES ('name@atlasuniversity.edu.in', 'super');` (role `dept` for
   department access). The Admin Department password starts as `dept@alpha` and is changed in `/admin` → Access.
