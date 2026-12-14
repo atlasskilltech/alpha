@@ -50,13 +50,13 @@ export function AdminPage() {
             <button data-tab="scan">Check-in / QR</button>
             <button data-tab="records">College Records</button>
             <button data-tab="colleges">Colleges &amp; CL/ACL</button>
-            <button data-tab="msgs" className="super-only">Messages</button>
+            <button data-tab="msgs">Messages</button>
             <button data-tab="events">Events &amp; Window</button>
-            <button data-tab="countdown" className="super-only">Countdown</button>
-            <button data-tab="music" className="super-only">Music</button>
-            <button data-tab="sheet" className="super-only">Google Sheet &amp; Backup</button>
-            <button data-tab="content" className="super-only">Page Text</button>
-            <button data-tab="access" className="super-only">Access</button>
+            <button data-tab="countdown">Countdown</button>
+            <button data-tab="music">Music</button>
+            <button data-tab="sheet">Google Sheet &amp; Backup</button>
+            <button data-tab="content">Page Text</button>
+            <button data-tab="access">Access</button>
           </div>
         </div>
 
@@ -262,7 +262,7 @@ export function AdminPage() {
             <div id="recordsBox"></div>
           </section>
 
-          <section className="tab hidden super-only" id="tab-content" data-super="1" style={{ padding: 0 }}>
+          <section className="tab hidden" id="tab-content" data-super="1" style={{ padding: 0 }}>
             <div className="card panel">
               <h3 style={h3}>Page text</h3>
               <p className="muted" style={mutedP}>Add, edit or delete the paragraphs for each heading. They appear on the website under that heading.</p>
@@ -270,10 +270,36 @@ export function AdminPage() {
             </div>
           </section>
 
-          <section className="tab hidden super-only" id="tab-access" data-super="1" style={{ padding: 0 }}>
+          <section className="tab hidden" id="tab-access" data-super="1" style={{ padding: 0 }}>
+            <div className="card panel" style={{ marginBottom: 18 }}>
+              <h3 style={h3}>Add a person</h3>
+              <p className="muted" style={mutedP}>Super Admin and Admin sign in with Google at <b>/admin</b>. CL / ACL log in at <b>/rep</b> with their email and the college PIN. Each person gets their role&apos;s tabs, and you can change the tabs for any one person below.</p>
+              <form id="userForm" style={{ maxWidth: 860 }}>
+                <div className="grid2">
+                  <div className="field"><label>Email *</label><input name="email" type="email" required placeholder="name@atlasuniversity.edu.in" /></div>
+                  <div className="field"><label>Name</label><input name="name" placeholder="Optional" /></div>
+                </div>
+                <div className="grid2">
+                  <div className="field"><label>Role *</label><select name="role" id="userRole" defaultValue="dept">
+                    <option value="super">Super Admin (every tab)</option>
+                    <option value="dept">Admin (fest staff)</option>
+                    <option value="rep">CL / ACL (college representative)</option>
+                  </select></div>
+                  <div className="field" id="userCollegeWrap" hidden><label>College *</label><select name="college_id" id="userCollege"></select></div>
+                </div>
+                <div className="field" id="userRepWrap" hidden><label>Position</label><select name="rep_role" defaultValue="CL">
+                  <option value="CL">CL</option><option value="ACL">ACL</option></select></div>
+                <div className="muted" style={{ fontSize: ".85rem", margin: "0 0 10px" }}>Tabs this role gets: <span id="userDefaultTabs"></span></div>
+                <div id="userErr"></div>
+                <button className="btn btn-primary btn-sm" type="submit">Add person</button>
+              </form>
+            </div>
+            <div className="card tbl-wrap" style={{ padding: 0, marginBottom: 18 }}><table className="data" style={{ minWidth: 900 }}><thead><tr>
+              <th>Person</th><th>Role</th><th>Tabs they can open (click to give or take away)</th><th>Active</th><th></th></tr></thead>
+              <tbody id="userRows"></tbody></table></div>
             <div className="card panel">
               <h3 style={h3}>Admin Department password</h3>
-              <p className="muted" style={mutedP}>The Admin Department logs in with this password. It can manage registrations, colleges, events and sports. It cannot open music, countdown, Google Sheets, messaging, page text or this section.</p>
+              <p className="muted" style={mutedP}>The Admin Department logs in with this password. It can manage registrations, colleges, events and sports. Anyone with this password gets the Admin tabs (Dashboard, Registrations, Scoring, Check-in, College Records, Colleges, Events). For per-person access, add people above instead.</p>
               <form id="deptPwForm" className="search-me" style={{ margin: 0, maxWidth: 520 }}>
                 <input type="password" id="deptPw" placeholder="New password (6+ characters)" minLength={6} required autoComplete="new-password" />
                 <button className="btn btn-primary btn-sm" type="submit">Change password</button>

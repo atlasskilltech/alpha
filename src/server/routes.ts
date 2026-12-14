@@ -20,6 +20,7 @@ interface Ctx {
   s: SessionData;
   dirty: boolean;
   ip: string;
+  who?: Who | null;
   body: () => Promise<Row>;
 }
 type Handler = (c: Ctx) => Promise<Response>;
@@ -147,11 +148,52 @@ function throttled(key: string, limit = 8, windowS = 600) {
 const hit = (key: string) => attempts.set(key, [...(attempts.get(key) || []), Date.now() / 1000]);
 
 // guards
-const needAdmin = (c: Ctx) => (c.s.admin ? null : json({ error: "Admin login required" }, 401));
-const needSuper = (c: Ctx) => (!c.s.admin ? json({ error: "Admin login required" }, 401)
-  : c.s.role !== "super" ? json({ error: "Super Admin access only" }, 403) : null);
-const admin = (fn: Handler): Handler => async (c) => needAdmin(c) || fn(c);
-const superOnly = (fn: Handler): Handler => async (c) => needSuper(c) || fn(c);
+// Organiser access: each admin_users row has a role and a list of tabs it may open.
+export const TABS: [string, string][] = [
+  ["dash", "Dashboard"], ["regs", "Registrations"], ["score", "Scoring"], ["scan", "Check-in / QR"],
+  ["records", "College Records"], ["colleges", "Colleges & CL/ACL"], ["msgs", "Messages"], ["events", "Events & Window"],
+  ["countdown", "Countdown"], ["music", "Music"], ["sheet", "Google Sheet & Backup"], ["content", "Page Text"], ["access", "Access"],
+];
+const ALL_TABS = TABS.map(([k]) => k);
+export const DEFAULT_TABS: Record<string, string[]> = {
+  super: ALL_TABS,
+  dept: ["dash", "regs", "score", "scan", "records", "colleges", "events"],
+  rep: [],
+};
+const ROLE_LABEL: Record<string, string> = { super: "Super Admin", dept: "Admin", rep: "CL / ACL" };
+/** Tabs a person may open: Super Admin always has all; others have their own list, or their role's default. */
+function tabsOf(u: Row): string[] {
+  if (u.role === "super") return ALL_TABS;
+  let list: unknown = null;
+  try { list = u.tabs ? JSON.parse(u.tabs) : null; } catch { list = null; }
+  const tabs = Array.isArray(list) ? list.map(String) : DEFAULT_TABS[u.role] || [];
+  return ALL_TABS.filter((t) => t !== "access" && tabs.includes(t));
+}
+interface Who { id: number | null; email: string | null; role: "super" | "dept" | "rep"; tabs: string[] }
+
+async function who(c: Ctx): Promise<Who | null> {
+  if (c.who !== undefined) return c.who;
+  let w: Who | null = null;
+  if (c.s.admin && c.s.email) {
+    const u = await one("SELECT * FROM admin_users WHERE email=? AND active=1", [c.s.email]);
+    if (u) w = { id: u.id, email: u.email, role: u.role, tabs: tabsOf(u) };
+  } else if (c.s.admin && c.s.role === "dept") {
+    w = { id: null, email: null, role: "dept", tabs: DEFAULT_TABS.dept }; // shared Admin Department password
+  }
+  if (!w && c.s.admin) { delete c.s.admin; delete c.s.role; delete c.s.email; c.dirty = true; }
+  return (c.who = w);
+}
+const admin = (fn: Handler): Handler => async (c) => ((await who(c)) ? fn(c) : json({ error: "Admin login required" }, 401));
+const tab = (name: string) => (fn: Handler): Handler => async (c) => {
+  const w = await who(c);
+  if (!w) return json({ error: "Admin login required" }, 401);
+  return w.tabs.includes(name) ? fn(c) : json({ error: "You don't have access to this section. Ask the Super Admin." }, 403);
+};
+const superOnly = (fn: Handler): Handler => async (c) => {
+  const w = await who(c);
+  if (!w) return json({ error: "Admin login required" }, 401);
+  return w.role === "super" ? fn(c) : json({ error: "Super Admin access only" }, 403);
+};
 const rep = (fn: (c: Ctx, col: Row, r: NonNullable<SessionData["rep"]>) => Promise<Response>): Handler => async (c) => {
   const r = c.s.rep;
   if (!r) return json({ error: "Log in as CL or ACL first" }, 401);
@@ -466,8 +508,13 @@ const googleCallback: Handler = async (c) => {
   }
   const user = await one("SELECT * FROM admin_users WHERE email=? AND active=1", [email]);
   if (!user) return loginError(c.req, `${email} does not have organiser access.`);
+  if (!tabsOf(user).length) {
+    return loginError(c.req, user.role === "rep"
+      ? "CL / ACL log in on the CL / ACL page with email and college PIN."
+      : `${email} has no sections allowed yet. Ask the Super Admin.`);
+  }
   await run("UPDATE admin_users SET last_login_at=?, name=? WHERE id=?", [nowIso(), clean(claims.name || user.name || "", 255), user.id]);
-  c.s = { admin: true, role: user.role === "dept" ? "dept" : "super", email };
+  c.s = { admin: true, role: user.role === "super" ? "super" : "dept", email };
   return redirect("/admin", [await sessionCookie(c.s, c.req), stateCookie(c.req, "", 0)]);
 };
 on("GET", "/api/auth/google/callback", googleCallback);
@@ -491,8 +538,10 @@ on("POST", "/api/admin/login", async (c) => {
 
 on("POST", "/api/admin/logout", async (c) => { c.s = {}; c.dirty = true; return json({ ok: true }); });
 
-on("GET", "/api/admin/me", async (c) => json({ admin: Boolean(c.s.admin), role: c.s.admin ? c.s.role ?? null : null,
-  email: c.s.admin ? c.s.email ?? null : null, google: google.on }));
+on("GET", "/api/admin/me", async (c) => {
+  const w = await who(c);
+  return json({ admin: Boolean(w), role: w?.role ?? null, email: w?.email ?? null, tabs: w?.tabs ?? [], google: google.on });
+});
 
 // ------------------------------------------------------------------ admin: dashboard & registrations
 on("GET", "/api/admin/stats", admin(async () => {
@@ -526,7 +575,7 @@ on("GET", "/api/admin/registrations", admin(async (c) => {
   return json(rows);
 }));
 
-on("DELETE", "/api/admin/registrations/:id", admin(async (c) => {
+on("DELETE", "/api/admin/registrations/:id", tab("regs")(async (c) => {
   const r = await one("SELECT ref FROM registrations WHERE id=?", [Number(c.p.id)]);
   if (!r) return json({ error: "Not found" }, 404);
   await run("DELETE FROM registrations WHERE id=?", [Number(c.p.id)]);
@@ -534,12 +583,12 @@ on("DELETE", "/api/admin/registrations/:id", admin(async (c) => {
   return json({ ok: true });
 }));
 
-on("POST", "/api/admin/registrations/:id/resend", superOnly(async (c) => {
+on("POST", "/api/admin/registrations/:id/resend", tab("msgs")(async (c) => {
   if (!(await one("SELECT 1 FROM registrations WHERE id=?", [Number(c.p.id)]))) return json({ error: "Not found" }, 404);
   return json({ ok: true, results: await queueConfirmation(Number(c.p.id)) });
 }));
 
-on("POST", "/api/admin/registrations/clear", admin(async (c) => {
+on("POST", "/api/admin/registrations/clear", tab("regs")(async (c) => {
   const d = await c.body();
   if (d.confirm !== "DELETE") return json({ error: "Type DELETE to confirm" }, 400);
   let refs: string[];
@@ -554,7 +603,7 @@ on("POST", "/api/admin/registrations/clear", admin(async (c) => {
   return json({ ok: true, deleted: refs.length });
 }));
 
-on("POST", "/api/admin/score", admin(async (c) => {
+on("POST", "/api/admin/score", tab("score")(async (c) => {
   const d = await c.body();
   let pts: number | null = null;
   if (d.points !== null && d.points !== undefined && d.points !== "") {
@@ -581,7 +630,7 @@ async function findRegistrationByCode(raw: unknown) {
   return one(REG_SQL + " WHERE r.token=?", [s]);
 }
 
-on("POST", "/api/admin/checkin", admin(async (c) => {
+on("POST", "/api/admin/checkin", tab("scan")(async (c) => {
   const r = await findRegistrationByCode((await c.body()).code ?? "");
   if (!r) return json({ status: "invalid", message: "Ticket not found. Check the code (e.g. ALP-SW5M9G) or scan the QR again." }, 404);
   const info: Row = { ...regPublic(r), all_registrations: (await q(REG_SQL + " WHERE r.email=? ORDER BY r.created_at", [r.email]))
@@ -594,7 +643,7 @@ on("POST", "/api/admin/checkin", admin(async (c) => {
   return json({ status: "granted", message: "Entry granted", registration: info });
 }));
 
-on("POST", "/api/admin/checkin/undo", admin(async (c) => {
+on("POST", "/api/admin/checkin/undo", tab("scan")(async (c) => {
   await run("UPDATE registrations SET checked_in_at=NULL WHERE id=?", [Number((await c.body()).registration_id)]);
   return json({ ok: true });
 }));
@@ -624,13 +673,13 @@ on("GET", "/api/admin/colleges", admin(async (c) => {
   const rows = [];
   for (const x of await q("SELECT * FROM colleges ORDER BY name")) {
     const item: Row = await collegePublic(x);
-    if (c.s.role === "super") item.pin = x.college_pin_plain || "";
+    if ((await who(c))?.role === "super") item.pin = x.college_pin_plain || "";
     rows.push(item);
   }
   return json(rows);
 }));
 
-on("POST", "/api/admin/colleges", admin(async (c) => {
+on("POST", "/api/admin/colleges", tab("colleges")(async (c) => {
   const d = await c.body();
   if (!d.name) return json({ error: "College name is required" }, 400);
   let f;
@@ -641,14 +690,14 @@ on("POST", "/api/admin/colleges", admin(async (c) => {
   return json({ ok: true, id, name: f.name, note: "College added. The Super Admin generates its PIN so the CL and ACL can log in." }, 201);
 }));
 
-on("POST", "/api/admin/colleges/:id/register", admin(async (c) => {
+on("POST", "/api/admin/colleges/:id/register", tab("colleges")(async (c) => {
   const col = await one("SELECT * FROM colleges WHERE id=? AND active=1", [Number(c.p.id)]);
   if (!col) return json({ error: "College not found or inactive" }, 404);
   const d = await c.body();
   const ev = await eventBySlug(clean(d.event, 60));
   if (!ev) return json({ error: "Event not found" }, 404);
   let reg;
-  try { reg = await createRegistration(ev, col, d, `Manual entry by the ${c.s.role || "admin"} team`); } catch (e) {
+  try { reg = await createRegistration(ev, col, d, `Manual entry by ${(await who(c))?.email || "the Admin Department"}`); } catch (e) {
     if (e instanceof RegError) return json({ error: e.message }, e.code);
     throw e;
   }
@@ -657,7 +706,7 @@ on("POST", "/api/admin/colleges/:id/register", admin(async (c) => {
   return json({ ok: true, ref: reg.ref, message: `Registered for ${ev.name} under ${col.name}.` }, 201);
 }));
 
-on("PUT", "/api/admin/colleges/:id", admin(async (c) => {
+on("PUT", "/api/admin/colleges/:id", tab("colleges")(async (c) => {
   const d = await c.body();
   const id = Number(c.p.id);
   let f;
@@ -699,7 +748,7 @@ on("DELETE", "/api/admin/colleges/:id", superOnly(async (c) => {
   return json({ ok: true });
 }));
 
-on("GET", "/api/admin/college-records", admin(async () => {
+on("GET", "/api/admin/college-records", tab("records")(async () => {
   const regs = await q(`SELECT r.*, e.name AS event_name, e.kind AS kind, e.group_name AS event_group, e.sort AS event_sort
       FROM registrations r JOIN events e ON e.id = r.event_id
       WHERE r.college_id IS NOT NULL ORDER BY e.sort, r.created_at`);
@@ -733,7 +782,7 @@ on("GET", "/api/admin/college-records", admin(async () => {
 // ------------------------------------------------------------------ admin: events & registration window
 on("GET", "/api/admin/events", admin(async () => json(await eventsList())));
 
-on("POST", "/api/admin/events", admin(async (c) => {
+on("POST", "/api/admin/events", tab("events")(async (c) => {
   const d = await c.body();
   const name = clean(d.name, 80);
   if (!name) return json({ error: "Sport name is required" }, 400);
@@ -753,7 +802,7 @@ on("POST", "/api/admin/events", admin(async (c) => {
   return json({ ok: true, slug, group }, 201);
 }));
 
-on("PUT", "/api/admin/events/:id", admin(async (c) => {
+on("PUT", "/api/admin/events/:id", tab("events")(async (c) => {
   const d = await c.body();
   const str = (v: unknown) => clean(v, 300), int = (v: unknown) => Math.trunc(Number(v) || 0);
   const allowed: Record<string, (v: unknown) => string | number> = {
@@ -766,7 +815,7 @@ on("PUT", "/api/admin/events/:id", admin(async (c) => {
   return json({ ok: true });
 }));
 
-on("DELETE", "/api/admin/events/:id", admin(async (c) => {
+on("DELETE", "/api/admin/events/:id", tab("events")(async (c) => {
   const id = Number(c.p.id);
   const refs = (await q("SELECT ref FROM registrations WHERE event_id=?", [id])).map((r) => r.ref);
   await run("DELETE FROM events WHERE id=?", [id]);
@@ -774,35 +823,35 @@ on("DELETE", "/api/admin/events/:id", admin(async (c) => {
   return json({ ok: true });
 }));
 
-on("PUT", "/api/admin/events/:id/reg-status", admin(async (c) => {
+on("PUT", "/api/admin/events/:id/reg-status", tab("events")(async (c) => {
   const st = String((await c.body()).status ?? "");
   if (!(st in STATUS_LABELS)) return json({ error: "Unknown status" }, 400);
   await run("UPDATE events SET reg_status=?, reg_open=? WHERE id=?", [st, st === "open" ? 1 : 0, Number(c.p.id)]);
   return json({ ok: true });
 }));
 
-on("POST", "/api/admin/registration-window", admin(async (c) => {
+on("POST", "/api/admin/registration-window", tab("events")(async (c) => {
   const isOpen = truthy((await c.body()).open) ? 1 : 0;
   await run("UPDATE events SET reg_open=?, reg_status=? WHERE archived=0", [isOpen, isOpen ? "open" : "closed"]);
   return json({ ok: true, open: Boolean(isOpen) });
 }));
 
 // ------------------------------------------------------------------ admin: notifications, outbox, sheet, backup
-on("GET", "/api/admin/notify", superOnly(async () => json({
+on("GET", "/api/admin/notify", tab("msgs")(async () => json({
   channels: await getChannels(), email_configured: cfg.emailOn, whatsapp_configured: cfg.waOn,
   wa_template: cfg.waTemplate, public_base: cfg.publicBase,
 })));
 
-on("POST", "/api/admin/notify", superOnly(async (c) => {
+on("POST", "/api/admin/notify", tab("msgs")(async (c) => {
   const chans = (Array.isArray((await c.body()).channels) ? (await c.body()).channels : []).filter((x: unknown) => x === "email" || x === "whatsapp");
   await setSetting("notify_channels", JSON.stringify(chans));
   return json({ ok: true, channels: chans });
 }));
 
-on("GET", "/api/admin/outbox", superOnly(async () => json(await q(`SELECT o.*, r.name, r.ref, r.event_id FROM outbox o
+on("GET", "/api/admin/outbox", tab("msgs")(async () => json(await q(`SELECT o.*, r.name, r.ref, r.event_id FROM outbox o
   LEFT JOIN registrations r ON r.id = o.registration_id ORDER BY o.id DESC LIMIT 300`))));
 
-on("POST", "/api/admin/sheet", superOnly(async (c) => {
+on("POST", "/api/admin/sheet", tab("sheet")(async (c) => {
   const url = clean((await c.body()).url, 400);
   if (url && !url.startsWith("https://script.google.com/")) {
     return json({ error: "Paste the Apps Script Web App URL (starts with https://script.google.com/)" }, 400);
@@ -811,7 +860,7 @@ on("POST", "/api/admin/sheet", superOnly(async (c) => {
   return json({ ok: true });
 }));
 
-on("POST", "/api/admin/sheet/sync", superOnly(async () => {
+on("POST", "/api/admin/sheet/sync", tab("sheet")(async () => {
   if (!(await getSetting("sheet_webhook"))) return json({ error: "Save the Google Sheet webhook URL first" }, 400);
   const rows = (await q(REG_SQL + " ORDER BY r.created_at")).map(sheetRow);
   for (let i = 0; i < rows.length; i += 200) await pushSheet({ action: "upsert", rows: rows.slice(i, i + 200) });
@@ -820,14 +869,14 @@ on("POST", "/api/admin/sheet/sync", superOnly(async () => {
 
 const csvCell = (v: unknown) => { const s = v === null || v === undefined ? "" : String(v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 
-on("GET", "/api/admin/export.csv", admin(async () => {
+on("GET", "/api/admin/export.csv", tab("regs")(async () => {
   const lines = [SHEET_HEADERS.map(csvCell).join(",")];
   for (const r of await q(REG_SQL + " ORDER BY r.created_at")) { const s = sheetRow(r); lines.push(SHEET_HEADERS.map((h) => csvCell(s[h])).join(",")); }
   return new Response(lines.join("\r\n") + "\r\n", { headers: { "Content-Type": "text/csv; charset=utf-8",
     "Content-Disposition": "attachment; filename=alpha-registrations.csv", "Cache-Control": "no-store" } });
 }));
 
-on("GET", "/api/admin/backup.json", superOnly(async () => {
+on("GET", "/api/admin/backup.json", tab("sheet")(async () => {
   const data = { exported_at: nowIso(), events: await q("SELECT * FROM events"),
     colleges: (await q("SELECT * FROM colleges")).map((c) => Object.fromEntries(Object.entries(c).filter(([k]) => !k.endsWith("_hash")))),
     registrations: await q("SELECT * FROM registrations") };
@@ -850,9 +899,9 @@ on("GET", "/api/music/file/:name", async (c) => {
   return new Response(new Uint8Array(data), { headers: { "Content-Type": contentType(c.p.name), "Cache-Control": "public, max-age=86400" } });
 });
 
-on("GET", "/api/admin/music", superOnly(async () => json(await tracks())));
+on("GET", "/api/admin/music", tab("music")(async () => json(await tracks())));
 
-on("POST", "/api/admin/music", superOnly(async (c) => {
+on("POST", "/api/admin/music", tab("music")(async (c) => {
   let f: File | null = null;
   try { const fd = await c.req.formData(); const v = fd.get("file"); f = v instanceof File ? v : null; } catch { f = null; }
   if (!f || !f.name) return json({ error: "Choose an audio file (mp3, ogg, wav or m4a)" }, 400);
@@ -865,14 +914,14 @@ on("POST", "/api/admin/music", superOnly(async (c) => {
   return json({ ok: true, name });
 }));
 
-on("PUT", "/api/admin/music/active", superOnly(async (c) => {
+on("PUT", "/api/admin/music/active", tab("music")(async (c) => {
   const name = String((await c.body()).name ?? "").split(/[\\/]/).pop() || "";
   if (name && !(await findTrack(name))) return json({ error: "That track no longer exists" }, 404);
   await setSetting("music_track", name);
   return json({ ok: true });
 }));
 
-on("DELETE", "/api/admin/music/:name*", superOnly(async (c) => {
+on("DELETE", "/api/admin/music/:name*", tab("music")(async (c) => {
   const name = c.p.name.split(/[\\/]/).pop() || "";
   await removeTrack(name);
   if ((await getSetting("music_track")) === name) await setSetting("music_track", "");
@@ -895,9 +944,9 @@ async function countdownState() {
 }
 
 on("GET", "/api/countdown", async () => json(await countdownState()));
-on("GET", "/api/admin/countdown", superOnly(async () => json(await countdownState())));
+on("GET", "/api/admin/countdown", tab("countdown")(async () => json(await countdownState())));
 
-on("PUT", "/api/admin/countdown", superOnly(async (c) => {
+on("PUT", "/api/admin/countdown", tab("countdown")(async (c) => {
   const d = await c.body();
   const enabled = truthy(d.enabled);
   const raw = clean(d.target, 40);
@@ -927,13 +976,13 @@ on("GET", "/api/content", async () => {
   return json(out);
 });
 
-on("GET", "/api/admin/content", superOnly(async () => {
+on("GET", "/api/admin/content", tab("content")(async () => {
   const rows = await q("SELECT id, section, body FROM paragraphs ORDER BY section, position, id");
   return json({ sections: SECTIONS.map(([key, label]) => ({ key, label,
     items: rows.filter((r) => r.section === key).map((r) => ({ id: r.id, body: r.body })) })) });
 }));
 
-on("POST", "/api/admin/content", superOnly(async (c) => {
+on("POST", "/api/admin/content", tab("content")(async (c) => {
   const d = await c.body();
   const sec = String(d.section ?? ""), body = String(d.body ?? "").trim().slice(0, 2000);
   if (!SECTIONS.some(([k]) => k === sec)) return json({ error: "Unknown section" }, 400);
@@ -943,14 +992,14 @@ on("POST", "/api/admin/content", superOnly(async (c) => {
   return json({ ok: true }, 201);
 }));
 
-on("PUT", "/api/admin/content/:id", superOnly(async (c) => {
+on("PUT", "/api/admin/content/:id", tab("content")(async (c) => {
   const body = String((await c.body()).body ?? "").trim().slice(0, 2000);
   if (!body) return json({ error: "The paragraph cannot be empty" }, 400);
   await run("UPDATE paragraphs SET body=? WHERE id=?", [body, Number(c.p.id)]);
   return json({ ok: true });
 }));
 
-on("DELETE", "/api/admin/content/:id", superOnly(async (c) => {
+on("DELETE", "/api/admin/content/:id", tab("content")(async (c) => {
   await run("DELETE FROM paragraphs WHERE id=?", [Number(c.p.id)]);
   return json({ ok: true });
 }));
@@ -960,4 +1009,91 @@ on("POST", "/api/admin/access/dept-password", superOnly(async (c) => {
   if (pw.length < 6) return json({ error: "Use at least 6 characters" }, 400);
   await setSetting("dept_password_hash", await hashPassword(pw));
   return json({ ok: true, note: "The Admin Department password has been changed." });
+}));
+
+// ------------------------------------------------------------------ access: people and their tabs (Super Admin)
+async function userPublic(u: Row) {
+  const col = u.college_id ? await one("SELECT name FROM colleges WHERE id=?", [u.college_id]) : null;
+  return { id: u.id, email: u.email, name: u.name || "", role: u.role, role_label: ROLE_LABEL[u.role] || u.role,
+    tabs: tabsOf(u), custom_tabs: u.role !== "super" && Boolean(u.tabs), active: Boolean(u.active),
+    college_id: u.college_id ?? null, college: col?.name ?? "", rep_role: u.rep_role || "",
+    created_at: u.created_at || "", last_login_at: u.last_login_at || "" };
+}
+
+on("GET", "/api/admin/users", superOnly(async (c) => {
+  const users = [];
+  for (const u of await q("SELECT * FROM admin_users ORDER BY FIELD(role,'super','dept','rep'), email")) users.push(await userPublic(u));
+  return json({ users, me: (await who(c))?.email ?? null, tabs: TABS.map(([key, label]) => ({ key, label })), defaults: DEFAULT_TABS });
+}));
+
+on("POST", "/api/admin/users", superOnly(async (c) => {
+  const d = await c.body();
+  const email = clean(d.email, 160).toLowerCase(), name = clean(d.name, 120);
+  const role = ["super", "dept", "rep"].includes(d.role) ? d.role : "";
+  if (!EMAIL_RE.test(email)) return json({ error: "Enter a valid email" }, 400);
+  if (!role) return json({ error: "Choose a role" }, 400);
+  if (await one("SELECT 1 FROM admin_users WHERE email=?", [email])) return json({ error: `${email} is already in the list` }, 409);
+  let collegeId: number | null = null, repRole = "";
+  if (role === "rep") {
+    repRole = String(d.rep_role || "").toUpperCase() === "ACL" ? "ACL" : "CL";
+    const col = await one("SELECT * FROM colleges WHERE id=?", [Number(d.college_id)]);
+    if (!col) return json({ error: "Choose the college" }, 400);
+    const r = repRole.toLowerCase(), current = String(col[`${r}_email`] || "");
+    if (current && current !== email) {
+      return json({ error: `${col.name} already has a ${repRole} (${current}). Change it in Colleges & CL/ACL first.` }, 409);
+    }
+    const other = await one("SELECT name FROM colleges WHERE (cl_email=? OR acl_email=?) AND id<>?", [email, email, col.id]);
+    if (other) return json({ error: `${email} is already CL/ACL of ${other.name}` }, 409);
+    await run(`UPDATE colleges SET ${r}_email=?, ${r}_name=IF(?<>'', ?, ${r}_name) WHERE id=?`, [email, name, name, col.id]);
+    await ensureCollegePin(col.id);
+    collegeId = col.id;
+  }
+  const { id } = await run("INSERT INTO admin_users (email, name, role, active, college_id, rep_role, created_at) VALUES (?,?,?,1,?,?,?)",
+    [email, name, role, collegeId, repRole, nowIso()]);
+  return json({ ok: true, user: await userPublic((await one("SELECT * FROM admin_users WHERE id=?", [id]))!) }, 201);
+}));
+
+async function guardLastSuper(c: Ctx, u: Row, removing: boolean) {
+  if (u.email === (await who(c))?.email && removing) return "You can't remove or switch off your own access.";
+  if (u.role === "super" && removing) {
+    const n = Number((await one("SELECT COUNT(*) n FROM admin_users WHERE role='super' AND active=1 AND id<>?", [u.id]))!.n);
+    if (!n) return "Keep at least one active Super Admin.";
+  }
+  return "";
+}
+
+on("PUT", "/api/admin/users/:id", superOnly(async (c) => {
+  const u = await one("SELECT * FROM admin_users WHERE id=?", [Number(c.p.id)]);
+  if (!u) return json({ error: "Not found" }, 404);
+  const d = await c.body();
+  if ("active" in d) {
+    const on = truthy(d.active);
+    const err = on ? "" : await guardLastSuper(c, u, true);
+    if (err) return json({ error: err }, 400);
+    await run("UPDATE admin_users SET active=? WHERE id=?", [on ? 1 : 0, u.id]);
+  }
+  if ("role" in d && ["super", "dept"].includes(d.role) && u.role !== "rep" && d.role !== u.role) {
+    const err = d.role !== "super" ? await guardLastSuper(c, u, true) : "";
+    if (err) return json({ error: err }, 400);
+    await run("UPDATE admin_users SET role=?, tabs=NULL WHERE id=?", [d.role, u.id]);
+  }
+  if ("tabs" in d) {
+    if (u.role === "super") return json({ error: "A Super Admin always has every tab." }, 400);
+    const tabs = d.tabs === null ? null : (Array.isArray(d.tabs) ? d.tabs : []).map(String).filter((t: string) => ALL_TABS.includes(t) && t !== "access");
+    await run("UPDATE admin_users SET tabs=? WHERE id=?", [tabs === null ? null : JSON.stringify(tabs), u.id]);
+  }
+  return json({ ok: true, user: await userPublic((await one("SELECT * FROM admin_users WHERE id=?", [u.id]))!) });
+}));
+
+on("DELETE", "/api/admin/users/:id", superOnly(async (c) => {
+  const u = await one("SELECT * FROM admin_users WHERE id=?", [Number(c.p.id)]);
+  if (!u) return json({ error: "Not found" }, 404);
+  const err = await guardLastSuper(c, u, true);
+  if (err) return json({ error: err }, 400);
+  if (u.role === "rep" && u.college_id && u.rep_role) {
+    const r = u.rep_role === "ACL" ? "acl" : "cl";
+    await run(`UPDATE colleges SET ${r}_email='' WHERE id=? AND ${r}_email=?`, [u.college_id, u.email]);
+  }
+  await run("DELETE FROM admin_users WHERE id=?", [u.id]);
+  return json({ ok: true });
 }));

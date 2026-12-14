@@ -106,7 +106,7 @@ export function initAdmin(scope: Scope) {
   async function boot() {
     const me = await api("/api/admin/me");
     if (!alive) return;
-    if (me.admin) { showApp(); return; }
+    if (me.admin) { showApp(me); return; }
     $("#login").classList.remove("hidden");
     const params = new URLSearchParams(location.search);
     const gErr = params.get("login_error");
@@ -115,17 +115,106 @@ export function initAdmin(scope: Scope) {
       history.replaceState(null, "", location.pathname);
     }
   }
-  function showApp() {
+  const DEPT_TABS = ["dash", "regs", "score", "scan", "records", "colleges", "events"];
+  async function showApp(me?: any) {
+    me ||= await api("/api/admin/me");
+    if (!alive) return;
+    if (!me.admin) { location.reload(); return; }
     $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
-    api("/api/admin/me").then((m) => { if (alive) document.body.dataset.role = m.role || ""; }).catch(() => {});
-    loadEvents().then(() => { if (alive) showTab("dash"); });
+    document.body.dataset.role = me.role === "super" ? "super" : "dept";
+    const all = [...document.querySelectorAll<HTMLElement>(".adm-tabs button")].map((b) => b.dataset.tab!);
+    const allowed: string[] = Array.isArray(me.tabs) && me.tabs.length ? me.tabs : (me.role === "super" ? all : DEPT_TABS);
+    document.querySelectorAll<HTMLElement>(".adm-tabs button").forEach((b) => { b.hidden = !allowed.includes(b.dataset.tab!); });
+    loadEvents().then(() => { if (alive) showTab(allowed.includes("dash") ? "dash" : allowed[0]); });
   }
   scope.on($("#loginForm"), "submit", async (e: Event) => {
     e.preventDefault();
-    try { await api("/api/admin/login", { body: { password: $<HTMLInputElement>("#pw").value } }); showApp(); }
+    try { await api("/api/admin/login", { body: { password: $<HTMLInputElement>("#pw").value } }); await showApp(); }
     catch (err: any) { $("#loginErr").innerHTML = `<div class="errbox">${esc(err.message)}</div>`; }
   });
   scope.on($("#logout"), "click", async () => { await api("/api/admin/logout", { body: {} }); stopCam(); location.reload(); });
+
+  // ---------- access: people, roles and their tabs (Super Admin)
+  let ACCESS: any = null;
+  const tabLabel = (k: string) => ACCESS?.tabs.find((t: any) => t.key === k)?.label || k;
+  async function loadAccess() {
+    try { ACCESS = await api("/api/admin/users"); } catch (err: any) {
+      $("#userRows").innerHTML = `<tr><td colspan="5" class="muted" style="padding:24px">${esc(err.message)}</td></tr>`; return;
+    }
+    if (!alive) return;
+    const cols = await api("/api/admin/colleges");
+    if (!alive) return;
+    $("#userCollege").innerHTML = `<option value="">Choose…</option>` + cols.map((c: any) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+    syncUserForm();
+    renderUsers();
+  }
+  function syncUserForm() {
+    const role = $<HTMLSelectElement>("#userRole").value;
+    $("#userCollegeWrap").hidden = role !== "rep"; $("#userRepWrap").hidden = role !== "rep";
+    const d: string[] = ACCESS?.defaults?.[role] || [];
+    $("#userDefaultTabs").innerHTML = d.length ? d.map((k) => `<b>${esc(tabLabel(k))}</b>`).join(", ")
+      : "none in the admin portal (they use the CL / ACL page). You can still give them tabs after adding.";
+  }
+  scope.on($("#userRole"), "change", syncUserForm);
+  function renderUsers() {
+    const assignable = ACCESS.tabs.filter((t: any) => t.key !== "access");
+    $("#userRows").innerHTML = ACCESS.users.map((u: any) => {
+      const isMe = u.email === ACCESS.me, isSuper = u.role === "super";
+      const chips = isSuper
+        ? `<span class="muted" style="font-size:.85rem">Every tab (Super Admin)</span>`
+        : `<div class="acc-tabs">${assignable.map((t: any) => `<button type="button" class="acc-tab ${u.tabs.includes(t.key) ? "on" : ""}" data-utab="${u.id}" data-key="${t.key}">${esc(t.label)}</button>`).join("")}</div>
+           <div class="muted" style="font-size:.76rem;margin-top:6px">${u.custom_tabs ? `Changed for this person · <a href="#" data-ureset="${u.id}" style="color:var(--cyan)">back to ${esc(u.role_label)} default</a>` : `${esc(u.role_label)} default`}</div>`;
+      const roleCell = u.role === "rep"
+        ? `<span class="pill">${esc(u.rep_role || "CL")}</span><div class="muted" style="font-size:.78rem;margin-top:4px">${esc(u.college || "")}</div>`
+        : `<select data-urole="${u.id}" ${isMe ? "disabled" : ""} style="width:auto;padding:6px 10px"><option value="super" ${isSuper ? "selected" : ""}>Super Admin</option><option value="dept" ${!isSuper ? "selected" : ""}>Admin</option></select>`;
+      return `<tr>
+        <td><b>${esc(u.name || u.email)}</b>${u.name ? `<div class="muted" style="font-size:.78rem">${esc(u.email)}</div>` : ""}
+          <div class="muted" style="font-size:.74rem">${u.last_login_at ? "Last login " + esc(u.last_login_at) : "Not logged in yet"}${isMe ? " · you" : ""}</div></td>
+        <td>${roleCell}</td>
+        <td>${chips}</td>
+        <td><input type="checkbox" data-uactive="${u.id}" ${u.active ? "checked" : ""} ${isMe ? "disabled" : ""} style="width:auto"></td>
+        <td>${isMe ? "" : `<button class="btn btn-danger btn-sm" data-udel="${u.id}">Remove</button>`}</td></tr>`;
+    }).join("") || `<tr><td colspan="5" class="muted" style="padding:24px">No one yet.</td></tr>`;
+  }
+  async function saveUser(id: number, body: any, msg: string) {
+    try { await api(`/api/admin/users/${id}`, { method: "PUT", body }); toast(msg); }
+    catch (err: any) { toast(err.message, "err"); }
+    await loadAccess();
+  }
+  scope.on($("#userRows"), "click", async (e: Event) => {
+    const t = e.target as HTMLElement;
+    const chip = t.closest<HTMLElement>("[data-utab]"), reset = t.closest<HTMLElement>("[data-ureset]"), del = t.closest<HTMLElement>("[data-udel]");
+    if (chip) {
+      const u = ACCESS.users.find((x: any) => x.id === Number(chip.dataset.utab));
+      const key = chip.dataset.key!;
+      const tabs = u.tabs.includes(key) ? u.tabs.filter((k: string) => k !== key) : [...u.tabs, key];
+      await saveUser(u.id, { tabs }, `${tabLabel(key)} ${u.tabs.includes(key) ? "removed from" : "given to"} ${u.name || u.email}`);
+    } else if (reset) {
+      e.preventDefault();
+      await saveUser(Number(reset.dataset.ureset), { tabs: null }, "Back to the role's default tabs");
+    } else if (del) {
+      const u = ACCESS.users.find((x: any) => x.id === Number(del.dataset.udel));
+      if (!confirm(`Remove ${u.email}? They will lose access right away.`)) return;
+      try { await api(`/api/admin/users/${u.id}`, { method: "DELETE" }); toast("Removed"); } catch (err: any) { toast(err.message, "err"); }
+      await loadAccess();
+    }
+  });
+  scope.on($("#userRows"), "change", async (e: Event) => {
+    const t = e.target as HTMLInputElement;
+    if (t.dataset.uactive) await saveUser(Number(t.dataset.uactive), { active: t.checked }, t.checked ? "Access switched on" : "Access switched off");
+    if (t.dataset.urole) await saveUser(Number(t.dataset.urole), { role: t.value }, "Role changed");
+  });
+  scope.on($("#userForm"), "submit", async (e: Event) => {
+    e.preventDefault();
+    const f: Record<string, any> = Object.fromEntries(new FormData(e.target as HTMLFormElement));
+    $("#userErr").innerHTML = "";
+    try {
+      await api("/api/admin/users", { body: f });
+      (e.target as HTMLFormElement).reset(); syncUserForm();
+      toast(`${f.email} added`);
+      await loadAccess();
+    } catch (err: any) { $("#userErr").innerHTML = `<div class="errbox">${esc(err.message)}</div>`; }
+  });
 
   // ---------- tabs
   function showTab(name: string) {
@@ -135,7 +224,7 @@ export function initAdmin(scope: Scope) {
     if (name !== "scan") stopCam();
     const loaders: Record<string, () => unknown> = {
       dash: loadDash, regs: loadRegs, score: loadScore, scan: loadScan, colleges: () => { loadColleges(); loadManualOptions(); },
-      msgs: loadMsgs, events: loadEventsAdmin, sheet: loadSheet, music: loadMusic, countdown: loadCountdown, content: loadContentAdmin, access: () => {}, records: loadRecords,
+      msgs: loadMsgs, events: loadEventsAdmin, sheet: loadSheet, music: loadMusic, countdown: loadCountdown, content: loadContentAdmin, access: loadAccess, records: loadRecords,
     };
     (loaders[name] || (() => {}))();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -404,7 +493,7 @@ export function initAdmin(scope: Scope) {
         <button class="btn btn-ghost btn-sm" data-edit="${c.id}">Edit</button>
         <span class="muted" style="font-size:.9rem">${c.pin ? `PIN <b style="letter-spacing:.15em;font-size:1.05rem;color:#fff">${esc(c.pin)}</b> · same for CL &amp; ACL` : (c.pin_set ? "PIN set" : "No PIN yet")}</span>
         <button class="btn btn-ghost btn-sm" data-pin="${c.id}">New PIN</button>
-        <button class="btn btn-danger btn-sm" data-cdel="${c.id}">Delete</button></td></tr>`).join("")
+        <button class="btn btn-danger btn-sm super-only" data-cdel="${c.id}">Delete</button></td></tr>`).join("")
       || `<tr><td colspan="4" class="muted" style="padding:24px">No colleges yet. Add one on the left.</td></tr>`;
   }
   function setCollegeForm(c: any) {

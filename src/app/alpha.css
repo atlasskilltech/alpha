@@ -802,3 +802,10 @@ body.has-cursor,body.has-cursor *{cursor:none!important}
 /* role-based admin: the Admin Department never sees Super Admin controls */
 body[data-role="dept"] .super-only{display:none!important}
 body[data-role="dept"] [data-pin]{display:none!important}
+
+/* Access tab: per-person tab chips */
+.acc-tabs{display:flex;flex-wrap:wrap;gap:6px}
+.acc-tab{display:inline-flex;align-items:center;font:600 .76rem var(--body);padding:6px 11px;border-radius:999px;border:1px solid var(--line);color:var(--muted);cursor:pointer;user-select:none;background:none;transition:all .2s}
+.acc-tab:hover{border-color:var(--cyan);color:var(--text,#fff)}
+.acc-tab.on{color:#031022;background:var(--cyan);border-color:var(--cyan)}
+.acc-tab[disabled]{cursor:default;opacity:.85}

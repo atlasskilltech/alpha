@@ -123,6 +123,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS admin_users (
     id INT AUTO_INCREMENT PRIMARY KEY, email VARCHAR(190) NOT NULL UNIQUE, name VARCHAR(255) DEFAULT '',
     role VARCHAR(10) NOT NULL DEFAULT 'super', active TINYINT NOT NULL DEFAULT 1,
+    tabs TEXT NULL, college_id INT NULL, rep_role VARCHAR(5) DEFAULT '',
     created_at VARCHAR(32), last_login_at VARCHAR(32)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 ];
@@ -170,6 +171,12 @@ async function initDb() {
         await c.query(`INSERT INTO events (slug,name,category,kind,team_min,team_max,description,group_name,reg_status,reg_open,sort,archived)
                        VALUES (?,?,?,?,?,?,'',?, 'coming_soon', 0, ?, 0)`, [slug, name, category, kind, tmin, tmax, group, i]);
       }
+    }
+    // Columns added after the first release (tables created earlier don't have them yet).
+    for (const [col, def] of [["tabs", "TEXT NULL"], ["college_id", "INT NULL"], ["rep_role", "VARCHAR(5) DEFAULT ''"]]) {
+      const [have] = await c.query<RowDataPacket[]>(
+        "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_users' AND COLUMN_NAME=?", [col]);
+      if (!have.length) await c.query(`ALTER TABLE admin_users ADD COLUMN ${col} ${def}`);
     }
     const [admins] = await c.query<RowDataPacket[]>("SELECT 1 FROM admin_users LIMIT 1");
     if (!admins.length) {

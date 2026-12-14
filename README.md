@@ -61,9 +61,12 @@ public/static/        fonts, hero video, poster, gallery photos (same paths as t
   first request, and the sports list is added. The database user needs CREATE and ALTER rights for that.
 - **Logins:** the Super Admin signs in with Google (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
   `GOOGLE_REDIRECT_URI`, redirect path `/auth/google/callback` or `/api/auth/google/callback`). Only active emails in the `admin_users`
-  table can sign in; the first Super Admin is added when that table is empty. To add another, insert a row:
-  `INSERT INTO admin_users (email, role) VALUES ('name@atlasuniversity.edu.in', 'super');` (role `dept` for
-  department access). The Admin Department password starts as `dept@alpha` and is changed in `/admin` → Access.
+  table can sign in; the first Super Admin is added when that table is empty.
+- **People and tabs:** the Super Admin manages access in `/admin` → **Access**: add a person by email as
+  Super Admin (every tab), Admin (fest staff) or CL / ACL (sets that college's CL/ACL email; they log in at
+  `/rep` with the college PIN). Each role starts with its default tabs, and the tabs of any one person can be
+  given or taken away there. The server checks every request against that person's tabs, so changes and
+  removals apply at once. The Admin Department password starts as `dept@alpha` and is changed in `/admin` → Access.
   CL/ACL log in with their email and the college PIN issued in `/admin` → Colleges. Logins are signed cookies
   (`ALPHA_SECRET`, or a secret generated once and kept in the database).
 - **Passwords and PINs** are stored hashed, in the same format as the Flask app (werkzeug `scrypt`).
