@@ -1,9 +1,10 @@
 /**
  * The single place every page talks to the backend.
  *
- * - NEXT_PUBLIC_API_BASE set (e.g. "https://api.alpha.example.com" or "" for same-origin "/api"):
- *   requests go to the real server with cookies.
- * - Not set: requests go to the in-browser preview backend (src/lib/mock/server.ts) with demo data.
+ * - Default: the site's own backend (src/app/api, MySQL), same origin "/api", with cookies.
+ *   NEXT_PUBLIC_API_BASE can point to another address for the API.
+ * - NEXT_PUBLIC_PREVIEW_MODE=1: requests go to the in-browser preview backend (src/lib/mock/server.ts)
+ *   with demo data, no server needed.
  *
  * Endpoints and JSON shapes match the original Flask app exactly.
  */
@@ -12,8 +13,8 @@ import type {
   Leaderboard, MusicTrack, NotifySettings, OutboxRow, RegisterPayload, Registration, RepMe, Ticket,
 } from "./types";
 
-const BASE = process.env.NEXT_PUBLIC_API_BASE;
-export const PREVIEW_MODE = BASE === undefined;
+const BASE = (process.env.NEXT_PUBLIC_API_BASE ?? "").replace(/\/+$/, "");
+export const PREVIEW_MODE = process.env.NEXT_PUBLIC_PREVIEW_MODE === "1";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public data: Record<string, unknown> = {}) {

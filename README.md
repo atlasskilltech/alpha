@@ -1,4 +1,4 @@
-# ALPHA Sports Fest · Frontend (Next.js + TypeScript + Tailwind CSS)
+# ALPHA Sports Fest (Next.js + TypeScript + Tailwind CSS + MySQL)
 
 The website, CL/ACL portal, entry passes, leaderboard and organiser portal of ALPHA Sports Fest, rebuilt
 from the original Flask app as a Next.js (App Router) + TypeScript app.
@@ -13,11 +13,13 @@ The design, colours and animations are the same as the original site:
   page curtain, celebration, QR scanner…) are ported to TypeScript in `src/legacy/`. Each runs once its
   page is on screen and is cleaned up when you leave the page.
 
-The backend and database are not connected yet. Until they are, the site runs in **preview mode**: the
-same API is answered in the browser from demo data (`src/lib/mock/server.ts`, kept in localStorage).
-Like the live site today, every event starts as "Coming Soon" and there are no registrations.
+The backend is part of the same app: every `/api/...` endpoint of the original Flask `app.py` is in
+`src/server/routes.ts`, with the same rules, messages and JSON, and the data is kept in MySQL.
 
 ## Run it
+
+Put the database settings in `.env` (see `.env.example`): `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`,
+`DB_NAME`, `DB_CONNECTION_LIMIT`, `DB_QUEUE_LIMIT`, `DB_CONNECT_TIMEOUT_MS`.
 
 ```bash
 npm install
@@ -45,12 +47,35 @@ Every page also runs `common.js` (`src/legacy/common.ts`) and `motion.js` (`src/
 src/app/              routes (page.tsx files) and global CSS
 src/legacy/pages/     the markup of each original page, as React components
 src/legacy/*.ts       the original scripts, ported to TypeScript
+src/app/api/          one route handler that sends every /api request to src/server/routes.ts
+src/server/           backend: routes.ts (all endpoints), db.ts (MySQL pool + tables), session.ts (login
+                      cookies), password.ts, notify.ts (email, WhatsApp, Google Sheet), music.ts
 src/lib/api.ts        every API call goes through here (real backend or preview mode)
 src/lib/mock/         preview-mode backend (a port of the Flask rules)
 public/static/        fonts, hero video, poster, gallery photos (same paths as the original)
 ```
 
+## Backend and database
+
+- **Tables** (`events`, `colleges`, `registrations`, `outbox`, `settings`, `paragraphs`) are created on the
+  first request, and the sports list is added. The database user needs CREATE and ALTER rights for that.
+- **Logins:** Super Admin password from `ALPHA_ADMIN_PASSWORD` (default `alpha@admin`, change it). The Admin
+  Department password starts as `dept@alpha` and is changed in `/admin` → Access. CL/ACL log in with their
+  email and the college PIN issued in `/admin` → Colleges. Logins are signed cookies (`ALPHA_SECRET`, or a
+  secret generated once and kept in the database).
+- **Passwords and PINs** are stored hashed, in the same format as the Flask app (werkzeug `scrypt`).
+- **Email / WhatsApp** confirmations are sent when `SMTP_*` / `WA_*` are set; otherwise they are logged in
+  `/admin` → Messages as "not configured", like the original.
+- **Music** uploaded in `/admin` → Music goes to `s3://atlas-web-cdn/alpha/music/` when the AWS keys are set,
+  otherwise to `data/music/` on the server.
+- **Errors:** if the database can't be reached, the API answers `503` with a short message, and the details
+  are in the server log (`pm2 logs alpha`).
+
 ## Preview mode logins (demo data only)
+
+With `NEXT_PUBLIC_PREVIEW_MODE=1` the site runs without a server: the same API is answered in the browser
+from demo data (`src/lib/mock/server.ts`, kept in localStorage).
+
 
 | Who | Login |
 |---|---|
@@ -62,17 +87,10 @@ public/static/        fonts, hero video, poster, gallery photos (same paths as t
 To try registering, log in to `/admin` → Events → **Open all registrations** first.
 To start over, clear the browser's site data (localStorage key `alpha.preview.db.v2`).
 
-## Connecting the backend later
+## API on another address
 
-Set `NEXT_PUBLIC_API_BASE` (see `.env.example`) and the site calls the real server instead of the demo
-data. The backend must provide the same endpoints and JSON as the original Flask app (`/api/events`,
-`/api/rep/*`, `/api/admin/*`, …). The expected shapes are in `src/lib/types.ts`, and
-`src/lib/mock/server.ts` is a working reference of every rule.
-
-- Logins use cookies, so requests are sent with `credentials: "include"`. A backend on another domain must
-  allow CORS with credentials for the site's address.
-- Music upload is `multipart/form-data` with a `file` field to `POST /api/admin/music`.
-- `GET /api/admin/export.csv` and `/api/admin/backup.json` return file contents.
+The API is served by this app under `/api`. To use another address, set `NEXT_PUBLIC_API_BASE`; that server
+must allow CORS with credentials for the site's address, since logins use cookies.
 
 ## Media (S3)
 
