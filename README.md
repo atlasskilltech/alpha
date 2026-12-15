@@ -16,6 +16,11 @@ The design, colours and animations are the same as the original site:
 The backend is part of the same app: every `/api/...` endpoint of the original Flask `app.py` is in
 `src/server/routes.ts`, with the same rules, messages and JSON, and the data is kept in MySQL.
 
+## Requirements
+
+- Node.js 18 or newer
+- A MySQL database
+
 ## Run it
 
 Put the database settings in `.env` (see `.env.example`): `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`,
