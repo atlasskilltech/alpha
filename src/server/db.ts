@@ -63,12 +63,12 @@ export async function run(sql: string, args: Args = []): Promise<{ id: number; c
 }
 
 export async function getSetting(k: string, dflt = ""): Promise<string> {
-  const r = await one("SELECT value FROM settings WHERE `key`=?", [k]);
+  const r = await one("SELECT value FROM alpha_settings WHERE `key`=?", [k]);
   return r ? String(r.value ?? "") : dflt;
 }
 
 export async function setSetting(k: string, v: string) {
-  await run("INSERT INTO settings (`key`, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value=VALUES(value)", [k, v]);
+  await run("INSERT INTO alpha_settings (`key`, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value=VALUES(value)", [k, v]);
 }
 
 /** "YYYY-MM-DD HH:MM:SS" in India time, the same text format the original stored. */
@@ -83,7 +83,7 @@ export function nowIso() {
 
 // ------------------------------------------------------------------ schema
 const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS events (
+  `CREATE TABLE IF NOT EXISTS alpha_events (
     id INT AUTO_INCREMENT PRIMARY KEY, slug VARCHAR(120) NOT NULL UNIQUE, name VARCHAR(255) NOT NULL,
     category VARCHAR(120) DEFAULT 'Sports', kind VARCHAR(20) NOT NULL,
     team_min INT DEFAULT 1, team_max INT DEFAULT 1, description TEXT,
@@ -92,7 +92,7 @@ const SCHEMA = [
     group_name VARCHAR(120) DEFAULT '', reg_status VARCHAR(20) DEFAULT 'coming_soon', archived TINYINT DEFAULT 0,
     CHECK (kind IN ('individual','team','pair'))
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-  `CREATE TABLE IF NOT EXISTS colleges (
+  `CREATE TABLE IF NOT EXISTS alpha_colleges (
     id INT AUTO_INCREMENT PRIMARY KEY, code VARCHAR(40) NOT NULL UNIQUE, name VARCHAR(255) NOT NULL,
     cl_name VARCHAR(255) DEFAULT '', cl_email VARCHAR(255) DEFAULT '', cl_phone VARCHAR(40) DEFAULT '',
     acl_name VARCHAR(255) DEFAULT '', acl_email VARCHAR(255) DEFAULT '', acl_phone VARCHAR(40) DEFAULT '',
@@ -101,26 +101,26 @@ const SCHEMA = [
     pin_set_at VARCHAR(32) DEFAULT '',
     INDEX (cl_email), INDEX (acl_email)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-  `CREATE TABLE IF NOT EXISTS registrations (
+  `CREATE TABLE IF NOT EXISTS alpha_registrations (
     id INT AUTO_INCREMENT PRIMARY KEY, ref VARCHAR(20) NOT NULL UNIQUE, token VARCHAR(64) NOT NULL UNIQUE,
     event_id INT NOT NULL, college_id INT NULL, registered_by VARCHAR(255) DEFAULT '',
     name VARCHAR(255) NOT NULL, email VARCHAR(255) NOT NULL, phone VARCHAR(40) DEFAULT '', college VARCHAR(255) DEFAULT '',
     dept_year VARCHAR(120) DEFAULT '', team_name VARCHAR(255) DEFAULT '', members MEDIUMTEXT,
     points DOUBLE NULL, checked_in_at VARCHAR(32) NULL, created_at VARCHAR(32) NOT NULL,
     INDEX (email), INDEX (college_id),
-    CONSTRAINT fk_reg_event FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE
+    CONSTRAINT fk_alpha_reg_event FOREIGN KEY (event_id) REFERENCES alpha_events(id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-  `CREATE TABLE IF NOT EXISTS outbox (
+  `CREATE TABLE IF NOT EXISTS alpha_outbox (
     id INT AUTO_INCREMENT PRIMARY KEY, registration_id INT, channel VARCHAR(20), to_addr VARCHAR(255),
     status VARCHAR(255), detail TEXT, created_at VARCHAR(32), sent_at VARCHAR(32),
     INDEX (registration_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-  "CREATE TABLE IF NOT EXISTS settings (`key` VARCHAR(120) PRIMARY KEY, value MEDIUMTEXT) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
-  `CREATE TABLE IF NOT EXISTS paragraphs (
+  "CREATE TABLE IF NOT EXISTS alpha_settings (`key` VARCHAR(120) PRIMARY KEY, value MEDIUMTEXT) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+  `CREATE TABLE IF NOT EXISTS alpha_paragraphs (
     id INT AUTO_INCREMENT PRIMARY KEY, section VARCHAR(40) NOT NULL, body TEXT NOT NULL,
     position INT DEFAULT 0, created_at VARCHAR(32)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-  `CREATE TABLE IF NOT EXISTS admin_users (
+  `CREATE TABLE IF NOT EXISTS alpha_admin_users (
     id INT AUTO_INCREMENT PRIMARY KEY, email VARCHAR(190) NOT NULL UNIQUE, name VARCHAR(255) DEFAULT '',
     role VARCHAR(10) NOT NULL DEFAULT 'super', active TINYINT NOT NULL DEFAULT 1,
     tabs TEXT NULL, college_id INT NULL, rep_role VARCHAR(5) DEFAULT '',
@@ -150,41 +150,79 @@ export const SEED_EVENTS: [string, string, string, string, number, number, strin
   ["spikeball", "Spikeball", "Outdoor", "team", 2, 2, "Outdoor Sports"],
 ];
 
+/**
+ * Tables used to have no prefix (events, registrations, ...). A database shared with another project can hold
+ * tables of the same name that are not ALPHA's, so every table is now alpha_<name>. Once, when an alpha_ table is
+ * still empty, the rows of the old table are copied into it, but only when the old table has every column of the
+ * new one (so it really was ALPHA's). Old tables are never changed or dropped.
+ */
+const PREFIXED = ["events", "colleges", "registrations", "outbox", "settings", "paragraphs", "admin_users"];
+async function copyUnprefixedTables(c: PoolConnection) {
+  const [done] = await c.query<RowDataPacket[]>("SELECT 1 FROM alpha_settings WHERE `key`='copied_unprefixed_tables'");
+  if (done.length) return;
+  await c.query("SET FOREIGN_KEY_CHECKS=0");
+  try {
+    for (const t of PREFIXED) {
+      try {
+        const [rows] = await c.query<RowDataPacket[]>(`SELECT 1 FROM \`alpha_${t}\` LIMIT 1`);
+        if (rows.length) continue;
+        const [old] = await c.query<RowDataPacket[]>(
+          "SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?", [t]);
+        if (!old.length) continue;
+        const cols = async (name: string) => (await c.query<RowDataPacket[]>(
+          "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?", [name]))[0]
+          .map((r) => String(r.COLUMN_NAME));
+        const want = await cols(`alpha_${t}`), have = new Set(await cols(t));
+        if (!want.every((col) => have.has(col))) { console.log(`[alpha] ${t}: not ALPHA's table, not copied`); continue; }
+        const list = want.map((col) => `\`${col}\``).join(", ");
+        const [r] = await c.query<ResultSetHeader>(`INSERT IGNORE INTO \`alpha_${t}\` (${list}) SELECT ${list} FROM \`${t}\``);
+        console.log(`[alpha] copied ${r.affectedRows} rows from ${t} to alpha_${t}`);
+      } catch (e) {
+        console.error(`[alpha] could not copy ${t} to alpha_${t}:`, (e as Error).message);
+      }
+    }
+  } finally {
+    await c.query("SET FOREIGN_KEY_CHECKS=1");
+  }
+  await c.query("INSERT IGNORE INTO alpha_settings (`key`, value) VALUES ('copied_unprefixed_tables', ?)", [nowIso()]);
+}
+
 async function initDb() {
   const c: PoolConnection = await pool().getConnection();
   try {
     for (const s of SCHEMA) await c.query(s);
+    await copyUnprefixedTables(c);
     const has = async (k: string) => {
-      const [r] = await c.query<RowDataPacket[]>("SELECT 1 FROM settings WHERE `key`=?", [k]);
+      const [r] = await c.query<RowDataPacket[]>("SELECT 1 FROM alpha_settings WHERE `key`=?", [k]);
       return r.length > 0;
     };
     if (!(await has("dept_password_hash"))) {
-      await c.query("INSERT INTO settings (`key`, value) VALUES ('dept_password_hash', ?)",
+      await c.query("INSERT INTO alpha_settings (`key`, value) VALUES ('dept_password_hash', ?)",
         [await hashPassword(process.env.ALPHA_DEPT_PASSWORD || "dept@alpha")]);
     }
     // The standard events: existing ones keep their settings, only grouping and order are refreshed.
     for (const [i, [slug, name, category, kind, tmin, tmax, group]] of SEED_EVENTS.entries()) {
-      const [row] = await c.query<RowDataPacket[]>("SELECT id FROM events WHERE slug=?", [slug]);
+      const [row] = await c.query<RowDataPacket[]>("SELECT id FROM alpha_events WHERE slug=?", [slug]);
       if (row.length) {
-        await c.query("UPDATE events SET group_name=?, sort=?, archived=0 WHERE id=?", [group, i, row[0].id]);
+        await c.query("UPDATE alpha_events SET group_name=?, sort=?, archived=0 WHERE id=?", [group, i, row[0].id]);
       } else {
-        await c.query(`INSERT INTO events (slug,name,category,kind,team_min,team_max,description,group_name,reg_status,reg_open,sort,archived)
+        await c.query(`INSERT INTO alpha_events (slug,name,category,kind,team_min,team_max,description,group_name,reg_status,reg_open,sort,archived)
                        VALUES (?,?,?,?,?,?,'',?, 'coming_soon', 0, ?, 0)`, [slug, name, category, kind, tmin, tmax, group, i]);
       }
     }
     // Columns added after the first release (tables created earlier don't have them yet).
     for (const [col, def] of [["tabs", "TEXT NULL"], ["college_id", "INT NULL"], ["rep_role", "VARCHAR(5) DEFAULT ''"]]) {
       const [have] = await c.query<RowDataPacket[]>(
-        "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_users' AND COLUMN_NAME=?", [col]);
-      if (!have.length) await c.query(`ALTER TABLE admin_users ADD COLUMN ${col} ${def}`);
+        "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='alpha_admin_users' AND COLUMN_NAME=?", [col]);
+      if (!have.length) await c.query(`ALTER TABLE alpha_admin_users ADD COLUMN ${col} ${def}`);
     }
-    const [admins] = await c.query<RowDataPacket[]>("SELECT 1 FROM admin_users LIMIT 1");
+    const [admins] = await c.query<RowDataPacket[]>("SELECT 1 FROM alpha_admin_users LIMIT 1");
     if (!admins.length) {
-      await c.query("INSERT INTO admin_users (email, role, active, created_at) VALUES (?, 'super', 1, ?)", [FIRST_SUPER_ADMIN, nowIso()]);
+      await c.query("INSERT INTO alpha_admin_users (email, role, active, created_at) VALUES (?, 'super', 1, ?)", [FIRST_SUPER_ADMIN, nowIso()]);
     }
-    const [cl] = await c.query<RowDataPacket[]>("SELECT 1 FROM events WHERE slug='cl-meet'");
+    const [cl] = await c.query<RowDataPacket[]>("SELECT 1 FROM alpha_events WHERE slug='cl-meet'");
     if (!cl.length) {
-      await c.query(`INSERT INTO events (slug,name,category,kind,team_min,team_max,description,capacity,group_name,reg_status,reg_open,sort,archived)
+      await c.query(`INSERT INTO alpha_events (slug,name,category,kind,team_min,team_max,description,capacity,group_name,reg_status,reg_open,sort,archived)
                      VALUES ('cl-meet','CL Meet','Pre-Fest Meet','pair',2,2,'',0,'Pre-Fest','coming_soon',0,100,0)`);
     }
   } finally {

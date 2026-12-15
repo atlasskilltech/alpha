@@ -21,8 +21,8 @@ export const cfg = {
   get waOn() { return Boolean(this.waToken && this.waPhoneId); },
 };
 
-export const REG_SQL = `SELECT r.*, e.name AS event_name, e.kind AS kind, e.slug AS event_slug FROM registrations r
-                        JOIN events e ON e.id = r.event_id`;
+export const REG_SQL = `SELECT r.*, e.name AS event_name, e.kind AS kind, e.slug AS event_slug FROM alpha_registrations r
+                        JOIN alpha_events e ON e.id = r.event_id`;
 
 /** Runs work after the response is sent; errors are logged, never thrown. */
 export function later(fn: () => Promise<unknown>) {
@@ -98,7 +98,7 @@ export async function queueConfirmation(regId: number, only?: string[]) {
     const to = ch === "email" ? r.email : r.phone;
     const configured = ch === "email" ? cfg.emailOn : cfg.waOn;
     const status = configured ? "queued" : "not configured";
-    const { id: oid } = await run("INSERT INTO outbox (registration_id,channel,to_addr,status,detail,created_at) VALUES (?,?,?,?,?,?)",
+    const { id: oid } = await run("INSERT INTO alpha_outbox (registration_id,channel,to_addr,status,detail,created_at) VALUES (?,?,?,?,?,?)",
       [regId, ch, to, status, "", nowIso()]);
     if (configured) {
       later(async () => {
@@ -110,7 +110,7 @@ export async function queueConfirmation(regId: number, only?: string[]) {
         } catch (e) {
           st = "failed: " + String((e as Error).message || e).slice(0, 160);
         }
-        await run("UPDATE outbox SET status=?, sent_at=? WHERE id=?", [st, nowIso(), oid]);
+        await run("UPDATE alpha_outbox SET status=?, sent_at=? WHERE id=?", [st, nowIso(), oid]);
       });
     }
     results.push({ channel: ch, status, to });
@@ -121,7 +121,7 @@ export async function queueConfirmation(regId: number, only?: string[]) {
 /** Latest delivery status per registration, e.g. "Email: sent · WhatsApp: not configured". */
 export async function notifyMap(): Promise<Record<number, string>> {
   const latest = new Map<string, { rid: number; ch: string; st: string }>();
-  for (const r of await q("SELECT registration_id, channel, status, id FROM outbox ORDER BY id")) {
+  for (const r of await q("SELECT registration_id, channel, status, id FROM alpha_outbox ORDER BY id")) {
     latest.set(`${r.registration_id}|${r.channel}`, { rid: r.registration_id, ch: r.channel, st: r.status });
   }
   const out: Record<number, string[]> = {};

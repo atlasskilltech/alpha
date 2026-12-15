@@ -85,7 +85,7 @@ const newPin = () => String(randomInt(1_000_000)).padStart(6, "0");
 async function newRef() {
   for (;;) {
     const ref = "ALP-" + Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
-    if (!(await one("SELECT 1 FROM registrations WHERE ref=?", [ref]))) return ref;
+    if (!(await one("SELECT 1 FROM alpha_registrations WHERE ref=?", [ref]))) return ref;
   }
 }
 
@@ -99,7 +99,7 @@ function person(d: Row, label: string, collegeName: string) {
   return { name, email, phone, college: collegeName, dept_year: clean(d?.dept_year, 60) };
 }
 
-const eventBySlug = (slug: string) => one("SELECT * FROM events WHERE slug=?", [slug]);
+const eventBySlug = (slug: string) => one("SELECT * FROM alpha_events WHERE slug=?", [slug]);
 
 function regPublic(r: Row, notify: Record<number, string> = {}) {
   return {
@@ -120,7 +120,7 @@ function ranked<T extends Row>(rows: T[], key = "points"): [number, T][] {
 const byPointsThenName = (a: Row, b: Row) => b.points - a.points || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
 async function leaderboardData() {
-  const events = await q("SELECT * FROM events ORDER BY sort, id");
+  const events = await q("SELECT * FROM alpha_events ORDER BY sort, id");
   const all = await q(REG_SQL + " WHERE r.points IS NOT NULL");
   const boards = events.map((ev) => {
     const rows = all.filter((r) => r.event_id === ev.id).sort(byPointsThenName);
@@ -175,7 +175,7 @@ async function who(c: Ctx): Promise<Who | null> {
   if (c.who !== undefined) return c.who;
   let w: Who | null = null;
   if (c.s.admin && c.s.email) {
-    const u = await one("SELECT * FROM admin_users WHERE email=? AND active=1", [c.s.email]);
+    const u = await one("SELECT * FROM alpha_admin_users WHERE email=? AND active=1", [c.s.email]);
     if (u) w = { id: u.id, email: u.email, role: u.role, tabs: tabsOf(u) };
   } else if (c.s.admin && c.s.role === "dept") {
     w = { id: null, email: null, role: "dept", tabs: DEFAULT_TABS.dept }; // shared Admin Department password
@@ -197,7 +197,7 @@ const superOnly = (fn: Handler): Handler => async (c) => {
 const rep = (fn: (c: Ctx, col: Row, r: NonNullable<SessionData["rep"]>) => Promise<Response>): Handler => async (c) => {
   const r = c.s.rep;
   if (!r) return json({ error: "Log in as CL or ACL first" }, 401);
-  const col = await one("SELECT * FROM colleges WHERE id=? AND active=1", [r.college_id]);
+  const col = await one("SELECT * FROM alpha_colleges WHERE id=? AND active=1", [r.college_id]);
   if (!col) {
     delete c.s.rep; c.dirty = true;
     return json({ error: "Your college access is disabled. Contact the fest office." }, 401);
@@ -207,8 +207,8 @@ const rep = (fn: (c: Ctx, col: Row, r: NonNullable<SessionData["rep"]>) => Promi
 
 // ------------------------------------------------------------------ public API
 async function eventsList() {
-  const events = await q("SELECT * FROM events WHERE archived=0 ORDER BY sort, id");
-  const counts = new Map((await q("SELECT event_id, COUNT(*) n FROM registrations GROUP BY event_id")).map((r) => [r.event_id, r.n]));
+  const events = await q("SELECT * FROM alpha_events WHERE archived=0 ORDER BY sort, id");
+  const counts = new Map((await q("SELECT event_id, COUNT(*) n FROM alpha_registrations GROUP BY event_id")).map((r) => [r.event_id, r.n]));
   return events.map((e) => ({ ...e, registered: counts.get(e.id) || 0, reg_open: Boolean(e.reg_open),
     status_label: STATUS_LABELS[e.reg_status] || "Coming Soon", is_clmeet: e.slug === "cl-meet" }));
 }
@@ -259,10 +259,10 @@ on("GET", "/api/events/lookup", async (c) => {
   const key = "lookup:" + c.ip;
   if (throttled(key, 60, 600)) return json({ error: "Too many requests. Try again shortly." }, 429);
   hit(key);
-  let colId: number | null = (await one("SELECT college_id FROM registrations WHERE email=? AND college_id IS NOT NULL LIMIT 1", [email]))?.college_id ?? null;
-  if (colId === null) colId = (await one("SELECT id FROM colleges WHERE cl_email=? OR acl_email=?", [email, email]))?.id ?? null;
+  let colId: number | null = (await one("SELECT college_id FROM alpha_registrations WHERE email=? AND college_id IS NOT NULL LIMIT 1", [email]))?.college_id ?? null;
+  if (colId === null) colId = (await one("SELECT id FROM alpha_colleges WHERE cl_email=? OR acl_email=?", [email, email]))?.id ?? null;
   if (colId === null) return json({ found: false, message: "No events found for this email." });
-  const col = await one("SELECT * FROM colleges WHERE id=?", [colId]);
+  const col = await one("SELECT * FROM alpha_colleges WHERE id=?", [colId]);
   const rows = await q(REG_SQL + " WHERE r.college_id=? ORDER BY e.sort, r.created_at", [colId]);
   return json({ found: true, college: col?.name, events: rows.map((x) => ({ event: x.event_name, participant: x.team_name || x.name, ref: x.ref, checked_in: Boolean(x.checked_in_at) })) });
 });
@@ -294,7 +294,7 @@ on("POST", "/api/rep/login", async (c) => {
   const key = c.ip;
   if (throttled(key)) return json({ error: "Too many attempts. Wait 10 minutes and try again." }, 429);
   const email = clean(d.email, 160).toLowerCase();
-  const col = email ? await one("SELECT * FROM colleges WHERE cl_email=? OR acl_email=?", [email, email]) : null;
+  const col = email ? await one("SELECT * FROM alpha_colleges WHERE cl_email=? OR acl_email=?", [email, email]) : null;
   const role = col ? (col.cl_email === email ? "CL" : "ACL") : null;
   const stored = col?.college_pin_hash || "";
   if (!col || !col.active || !stored || !(await checkPassword(stored, pin))) {
@@ -308,15 +308,15 @@ on("POST", "/api/rep/login", async (c) => {
 async function collegeCodeFor(name: string) {
   const base = name.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "FEST";
   let code = base, n = 2;
-  while (await one("SELECT 1 FROM colleges WHERE code=?", [code])) { code = `${base}${n}`; n++; }
+  while (await one("SELECT 1 FROM alpha_colleges WHERE code=?", [code])) { code = `${base}${n}`; n++; }
   return code;
 }
 
 async function ensureCollegePin(cid: number) {
-  const col = await one("SELECT college_pin_hash FROM colleges WHERE id=?", [cid]);
+  const col = await one("SELECT college_pin_hash FROM alpha_colleges WHERE id=?", [cid]);
   if (!col || col.college_pin_hash) return;
   const pin = newPin();
-  await run("UPDATE colleges SET college_pin_hash=?, college_pin_plain=?, pin_set_at=? WHERE id=?", [await hashPassword(pin), pin, nowIso(), cid]);
+  await run("UPDATE alpha_colleges SET college_pin_hash=?, college_pin_plain=?, pin_set_at=? WHERE id=?", [await hashPassword(pin), pin, nowIso(), cid]);
 }
 
 on("POST", "/api/rep/signup", async (c) => {
@@ -330,21 +330,21 @@ on("POST", "/api/rep/signup", async (c) => {
   if (!name) return json({ error: "Your name is required" }, 400);
   if (!EMAIL_RE.test(email)) return json({ error: "A valid email is required" }, 400);
   if (!validPhone(phone)) return json({ error: "Phone must be 10 digits" }, 400);
-  if (await one("SELECT 1 FROM colleges WHERE cl_email=? OR acl_email=?", [email, email])) {
+  if (await one("SELECT 1 FROM alpha_colleges WHERE cl_email=? OR acl_email=?", [email, email])) {
     return json({ error: "This email is already registered as CL/ACL. Contact the fest office." }, 409);
   }
   const r = role.toLowerCase();
-  const col = (await q("SELECT * FROM colleges")).find((x) => normName(x.name) === normName(cname));
+  const col = (await q("SELECT * FROM alpha_colleges")).find((x) => normName(x.name) === normName(cname));
   if (col && col[`${r}_email`]) {
     return json({ error: `The ${role} for ${col.name} is already registered. If this is wrong, contact the fest office.` }, 409);
   }
   let collegeId: number;
   if (col) {
-    await run(`UPDATE colleges SET ${r}_name=?, ${r}_email=?, ${r}_phone=? WHERE id=?`, [name, email, phone, col.id]);
+    await run(`UPDATE alpha_colleges SET ${r}_name=?, ${r}_email=?, ${r}_phone=? WHERE id=?`, [name, email, phone, col.id]);
     collegeId = col.id;
   } else {
     const [cl, acl] = role === "CL" ? [[name, email, phone], ["", "", ""]] : [["", "", ""], [name, email, phone]];
-    collegeId = (await run(`INSERT INTO colleges (code,name,cl_name,cl_email,cl_phone,acl_name,acl_email,acl_phone,college_pin_hash,active,created_at)
+    collegeId = (await run(`INSERT INTO alpha_colleges (code,name,cl_name,cl_email,cl_phone,acl_name,acl_email,acl_phone,college_pin_hash,active,created_at)
       VALUES (?,?,?,?,?,?,?,?, '', 1, ?)`, [await collegeCodeFor(cname), cname, ...cl, ...acl, nowIso()])).id;
   }
   await ensureCollegePin(collegeId);
@@ -370,7 +370,7 @@ on("GET", "/api/rep/registrations", rep(async (_c, col) => {
 /** Shared by the CL/ACL portal and the admin. Returns the new registration's id, ref and token. */
 async function createRegistration(ev: Row, college: Row, d: Row, by: string) {
   if (!ev.reg_open) throw new RegError(`Registration for ${ev.name} is not open yet (${STATUS_LABELS[ev.reg_status] || "Coming Soon"})`, 403);
-  if (ev.capacity && (await one("SELECT COUNT(*) n FROM registrations WHERE event_id=?", [ev.id]))!.n >= ev.capacity) {
+  if (ev.capacity && (await one("SELECT COUNT(*) n FROM alpha_registrations WHERE event_id=?", [ev.id]))!.n >= ev.capacity) {
     throw new RegError(`${ev.name} is full`, 409);
   }
   const cname = college.name;
@@ -393,7 +393,7 @@ async function createRegistration(ev: Row, college: Row, d: Row, by: string) {
     if (!(college.cl_email && college.cl_phone && college.acl_email && college.acl_phone)) {
       throw new RegError("Your college needs both a CL and an ACL signed up. Both must sign up with the same college name.");
     }
-    if (await one("SELECT 1 FROM registrations WHERE event_id=? AND college_id=?", [ev.id, college.id])) {
+    if (await one("SELECT 1 FROM alpha_registrations WHERE event_id=? AND college_id=?", [ev.id, college.id])) {
       throw new RegError(`${cname} is already registered for ${ev.name}`, 409);
     }
     const cl = { name: college.cl_name, email: college.cl_email, phone: college.cl_phone };
@@ -401,11 +401,11 @@ async function createRegistration(ev: Row, college: Row, d: Row, by: string) {
     p = { ...cl, college: cname, dept_year: "CL" };
     members = [{ ...cl, role: "CL" }, { ...acl, role: "ACL" }];
   }
-  if (await one("SELECT 1 FROM registrations WHERE event_id=? AND email=?", [ev.id, p.email])) {
+  if (await one("SELECT 1 FROM alpha_registrations WHERE event_id=? AND email=?", [ev.id, p.email])) {
     throw new RegError(`${p.email} is already registered for ${ev.name}`, 409);
   }
   const ref = await newRef(), token = tokenUrlsafe(18);
-  const { id } = await run(`INSERT INTO registrations (ref,token,event_id,college_id,registered_by,name,email,phone,college,dept_year,team_name,members,created_at)
+  const { id } = await run(`INSERT INTO alpha_registrations (ref,token,event_id,college_id,registered_by,name,email,phone,college,dept_year,team_name,members,created_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   [ref, token, ev.id, college.id, by, p.name, p.email, p.phone, p.college, p.dept_year, teamName, JSON.stringify(members), nowIso()]);
   return { id, ref, token };
@@ -434,17 +434,17 @@ on("DELETE", "/api/rep/registrations/:id", rep(async (c, col) => {
   const id = Number(c.p.id);
   const r = await one(REG_SQL + " WHERE r.id=? AND r.college_id=?", [id, col.id]);
   if (!r) return json({ error: "Registration not found for your college" }, 404);
-  if (!(await one("SELECT reg_open FROM events WHERE id=?", [r.event_id]))?.reg_open) {
+  if (!(await one("SELECT reg_open FROM alpha_events WHERE id=?", [r.event_id]))?.reg_open) {
     return json({ error: "Registration is closed, so this entry can't be removed. Ask the fest office." }, 403);
   }
-  await run("DELETE FROM registrations WHERE id=?", [id]);
+  await run("DELETE FROM alpha_registrations WHERE id=?", [id]);
   await pushSheet({ action: "delete", refs: [r.ref] });
   return json({ ok: true });
 }));
 
 on("POST", "/api/rep/registrations/:id/resend", rep(async (c, col) => {
   const id = Number(c.p.id);
-  if (!(await one("SELECT 1 FROM registrations WHERE id=? AND college_id=?", [id, col.id]))) return json({ error: "Not found for your college" }, 404);
+  if (!(await one("SELECT 1 FROM alpha_registrations WHERE id=? AND college_id=?", [id, col.id]))) return json({ error: "Not found for your college" }, 404);
   const results = await queueConfirmation(id);
   const message = results.some((x) => x.status === "queued")
     ? "Confirmation email is on its way (WhatsApp is sent manually with the WhatsApp button)."
@@ -506,14 +506,14 @@ const googleCallback: Handler = async (c) => {
   if (!issOk || claims.aud !== google.id || !email || claims.email_verified !== true || Number(claims.exp) * 1000 < Date.now()) {
     return loginError(c.req, "Google sign-in failed. Please try again.");
   }
-  const user = await one("SELECT * FROM admin_users WHERE email=? AND active=1", [email]);
+  const user = await one("SELECT * FROM alpha_admin_users WHERE email=? AND active=1", [email]);
   if (!user) return loginError(c.req, `${email} does not have organiser access.`);
   if (!tabsOf(user).length) {
     return loginError(c.req, user.role === "rep"
       ? "CL / ACL log in on the CL / ACL page with email and college PIN."
       : `${email} has no sections allowed yet. Ask the Super Admin.`);
   }
-  await run("UPDATE admin_users SET last_login_at=?, name=? WHERE id=?", [nowIso(), clean(claims.name || user.name || "", 255), user.id]);
+  await run("UPDATE alpha_admin_users SET last_login_at=?, name=? WHERE id=?", [nowIso(), clean(claims.name || user.name || "", 255), user.id]);
   c.s = { admin: true, role: user.role === "super" ? "super" : "dept", email };
   return redirect("/admin", [await sessionCookie(c.s, c.req), stateCookie(c.req, "", 0)]);
 };
@@ -548,13 +548,13 @@ on("GET", "/api/admin/stats", admin(async () => {
   const n = async (sql: string) => Number((await one(sql))!.n);
   const perEvent = await q(`SELECT e.id, e.name, e.slug, e.reg_open, e.status, e.kind, COUNT(r.id) registered,
       SUM(CASE WHEN r.checked_in_at IS NOT NULL THEN 1 ELSE 0 END) checked_in
-      FROM events e LEFT JOIN registrations r ON r.event_id = e.id AND e.archived=0 WHERE e.archived=0
+      FROM alpha_events e LEFT JOIN alpha_registrations r ON r.event_id = e.id AND e.archived=0 WHERE e.archived=0
       GROUP BY e.id ORDER BY e.sort, e.id`);
   return json({
-    total_registrations: await n("SELECT COUNT(*) n FROM registrations"),
-    unique_people: await n("SELECT COUNT(DISTINCT email) n FROM registrations"),
-    checked_in: await n("SELECT COUNT(*) n FROM registrations WHERE checked_in_at IS NOT NULL"),
-    colleges: await n("SELECT COUNT(*) n FROM colleges"),
+    total_registrations: await n("SELECT COUNT(*) n FROM alpha_registrations"),
+    unique_people: await n("SELECT COUNT(DISTINCT email) n FROM alpha_registrations"),
+    checked_in: await n("SELECT COUNT(*) n FROM alpha_registrations WHERE checked_in_at IS NOT NULL"),
+    colleges: await n("SELECT COUNT(*) n FROM alpha_colleges"),
     events: perEvent,
     sheet_webhook: await getSetting("sheet_webhook"),
     sheet_last_status: await getSetting("sheet_last_status", "Not synced yet"),
@@ -576,15 +576,15 @@ on("GET", "/api/admin/registrations", admin(async (c) => {
 }));
 
 on("DELETE", "/api/admin/registrations/:id", tab("regs")(async (c) => {
-  const r = await one("SELECT ref FROM registrations WHERE id=?", [Number(c.p.id)]);
+  const r = await one("SELECT ref FROM alpha_registrations WHERE id=?", [Number(c.p.id)]);
   if (!r) return json({ error: "Not found" }, 404);
-  await run("DELETE FROM registrations WHERE id=?", [Number(c.p.id)]);
+  await run("DELETE FROM alpha_registrations WHERE id=?", [Number(c.p.id)]);
   await pushSheet({ action: "delete", refs: [r.ref] });
   return json({ ok: true });
 }));
 
 on("POST", "/api/admin/registrations/:id/resend", tab("msgs")(async (c) => {
-  if (!(await one("SELECT 1 FROM registrations WHERE id=?", [Number(c.p.id)]))) return json({ error: "Not found" }, 404);
+  if (!(await one("SELECT 1 FROM alpha_registrations WHERE id=?", [Number(c.p.id)]))) return json({ error: "Not found" }, 404);
   return json({ ok: true, results: await queueConfirmation(Number(c.p.id)) });
 }));
 
@@ -593,11 +593,11 @@ on("POST", "/api/admin/registrations/clear", tab("regs")(async (c) => {
   if (d.confirm !== "DELETE") return json({ error: "Type DELETE to confirm" }, 400);
   let refs: string[];
   if (d.event_id) {
-    refs = (await q("SELECT ref FROM registrations WHERE event_id=?", [Number(d.event_id)])).map((r) => r.ref);
-    await run("DELETE FROM registrations WHERE event_id=?", [Number(d.event_id)]);
+    refs = (await q("SELECT ref FROM alpha_registrations WHERE event_id=?", [Number(d.event_id)])).map((r) => r.ref);
+    await run("DELETE FROM alpha_registrations WHERE event_id=?", [Number(d.event_id)]);
   } else {
-    refs = (await q("SELECT ref FROM registrations")).map((r) => r.ref);
-    await run("DELETE FROM registrations");
+    refs = (await q("SELECT ref FROM alpha_registrations")).map((r) => r.ref);
+    await run("DELETE FROM alpha_registrations");
   }
   if (refs.length) await pushSheet({ action: "delete", refs });
   return json({ ok: true, deleted: refs.length });
@@ -610,7 +610,7 @@ on("POST", "/api/admin/score", tab("score")(async (c) => {
     pts = Number(d.points);
     if (!Number.isFinite(pts)) return json({ error: "Points must be a number" }, 400);
   }
-  await run("UPDATE registrations SET points=? WHERE id=?", [pts, Number(d.registration_id)]);
+  await run("UPDATE alpha_registrations SET points=? WHERE id=?", [pts, Number(d.registration_id)]);
   await pushRegistration(Number(d.registration_id));
   return json({ ok: true });
 }));
@@ -637,14 +637,14 @@ on("POST", "/api/admin/checkin", tab("scan")(async (c) => {
     .map((x) => ({ event: x.event_name, ref: x.ref, checked_in_at: x.checked_in_at })) };
   if (r.checked_in_at) return json({ status: "already", message: `Already checked in at ${r.checked_in_at}`, registration: info });
   const ts = nowIso();
-  await run("UPDATE registrations SET checked_in_at=? WHERE id=?", [ts, r.id]);
+  await run("UPDATE alpha_registrations SET checked_in_at=? WHERE id=?", [ts, r.id]);
   await pushRegistration(r.id);
   info.checked_in_at = ts;
   return json({ status: "granted", message: "Entry granted", registration: info });
 }));
 
 on("POST", "/api/admin/checkin/undo", tab("scan")(async (c) => {
-  await run("UPDATE registrations SET checked_in_at=NULL WHERE id=?", [Number((await c.body()).registration_id)]);
+  await run("UPDATE alpha_registrations SET checked_in_at=NULL WHERE id=?", [Number((await c.body()).registration_id)]);
   return json({ ok: true });
 }));
 
@@ -653,7 +653,7 @@ async function collegePublic(c: Row) {
   return { id: c.id, name: c.name, cl_name: c.cl_name, cl_email: c.cl_email, cl_phone: c.cl_phone,
     acl_name: c.acl_name, acl_email: c.acl_email, acl_phone: c.acl_phone, active: Boolean(c.active),
     pin_set: Boolean(c.college_pin_hash), pin_set_at: c.pin_set_at || "",
-    registrations: Number((await one("SELECT COUNT(*) n FROM registrations WHERE college_id=?", [c.id]))!.n) };
+    registrations: Number((await one("SELECT COUNT(*) n FROM alpha_registrations WHERE college_id=?", [c.id]))!.n) };
 }
 
 function collegeFields(d: Row) {
@@ -669,9 +669,9 @@ function collegeFields(d: Row) {
 }
 
 on("GET", "/api/admin/colleges", admin(async (c) => {
-  for (const x of await q("SELECT id FROM colleges WHERE college_pin_hash=''")) await ensureCollegePin(x.id);
+  for (const x of await q("SELECT id FROM alpha_colleges WHERE college_pin_hash=''")) await ensureCollegePin(x.id);
   const rows = [];
-  for (const x of await q("SELECT * FROM colleges ORDER BY name")) {
+  for (const x of await q("SELECT * FROM alpha_colleges ORDER BY name")) {
     const item: Row = await collegePublic(x);
     if ((await who(c))?.role === "super") item.pin = x.college_pin_plain || "";
     rows.push(item);
@@ -684,14 +684,14 @@ on("POST", "/api/admin/colleges", tab("colleges")(async (c) => {
   if (!d.name) return json({ error: "College name is required" }, 400);
   let f;
   try { f = collegeFields(d); } catch (e) { return json({ error: (e as Error).message }, 400); }
-  const { id } = await run(`INSERT INTO colleges (code,name,cl_name,cl_email,cl_phone,acl_name,acl_email,acl_phone,college_pin_hash,active,created_at)
+  const { id } = await run(`INSERT INTO alpha_colleges (code,name,cl_name,cl_email,cl_phone,acl_name,acl_email,acl_phone,college_pin_hash,active,created_at)
     VALUES (?,?,?,?,?,?,?,?, '', 1, ?)`, [await collegeCodeFor(f.name), f.name, f.cl_name, f.cl_email, f.cl_phone, f.acl_name, f.acl_email, f.acl_phone, nowIso()]);
   await ensureCollegePin(id);
   return json({ ok: true, id, name: f.name, note: "College added. The Super Admin generates its PIN so the CL and ACL can log in." }, 201);
 }));
 
 on("POST", "/api/admin/colleges/:id/register", tab("colleges")(async (c) => {
-  const col = await one("SELECT * FROM colleges WHERE id=? AND active=1", [Number(c.p.id)]);
+  const col = await one("SELECT * FROM alpha_colleges WHERE id=? AND active=1", [Number(c.p.id)]);
   if (!col) return json({ error: "College not found or inactive" }, 404);
   const d = await c.body();
   const ev = await eventBySlug(clean(d.event, 60));
@@ -710,22 +710,22 @@ on("PUT", "/api/admin/colleges/:id", tab("colleges")(async (c) => {
   const d = await c.body();
   const id = Number(c.p.id);
   let f;
-  try { f = collegeFields({ ...((await one("SELECT * FROM colleges WHERE id=?", [id])) || {}), ...d }); } catch (e) {
+  try { f = collegeFields({ ...((await one("SELECT * FROM alpha_colleges WHERE id=?", [id])) || {}), ...d }); } catch (e) {
     return json({ error: (e as Error).message }, 400);
   }
   const sets = Object.keys(f).map((k) => `${k}=?`);
   const args: (string | number)[] = Object.values(f);
   if ("active" in d) { sets.push("active=?"); args.push(truthy(d.active) ? 1 : 0); }
-  await run(`UPDATE colleges SET ${sets.join(", ")} WHERE id=?`, [...args, id]);
+  await run(`UPDATE alpha_colleges SET ${sets.join(", ")} WHERE id=?`, [...args, id]);
   return json({ ok: true });
 }));
 
 on("POST", "/api/admin/colleges/:id/reset-pin", superOnly(async (c) => {
   const id = Number(c.p.id);
-  const col = await one("SELECT * FROM colleges WHERE id=?", [id]);
+  const col = await one("SELECT * FROM alpha_colleges WHERE id=?", [id]);
   if (!col) return json({ error: "College not found" }, 404);
   const pin = newPin();
-  await run("UPDATE colleges SET college_pin_hash=?, college_pin_plain=?, pin_set_at=? WHERE id=?", [await hashPassword(pin), pin, nowIso(), id]);
+  await run("UPDATE alpha_colleges SET college_pin_hash=?, college_pin_plain=?, pin_set_at=? WHERE id=?", [await hashPassword(pin), pin, nowIso(), id]);
   const emailed: string[] = [];
   if (cfg.emailOn) {
     for (const [em, nm] of [[col.cl_email, col.cl_name], [col.acl_email, col.acl_name]]) {
@@ -742,15 +742,15 @@ on("POST", "/api/admin/colleges/:id/reset-pin", superOnly(async (c) => {
 
 on("DELETE", "/api/admin/colleges/:id", superOnly(async (c) => {
   const id = Number(c.p.id);
-  const n = Number((await one("SELECT COUNT(*) n FROM registrations WHERE college_id=?", [id]))!.n);
+  const n = Number((await one("SELECT COUNT(*) n FROM alpha_registrations WHERE college_id=?", [id]))!.n);
   if (n) return json({ error: `This college has ${n} registrations. Delete them first, or deactivate the college.` }, 409);
-  await run("DELETE FROM colleges WHERE id=?", [id]);
+  await run("DELETE FROM alpha_colleges WHERE id=?", [id]);
   return json({ ok: true });
 }));
 
 on("GET", "/api/admin/college-records", tab("records")(async () => {
   const regs = await q(`SELECT r.*, e.name AS event_name, e.kind AS kind, e.group_name AS event_group, e.sort AS event_sort
-      FROM registrations r JOIN events e ON e.id = r.event_id
+      FROM alpha_registrations r JOIN alpha_events e ON e.id = r.event_id
       WHERE r.college_id IS NOT NULL ORDER BY e.sort, r.created_at`);
   const people = (r: Row) => {
     const members = parseMembers(r.members);
@@ -759,7 +759,7 @@ on("GET", "/api/admin/college-records", tab("records")(async () => {
       ...members.map((m) => ({ name: m.name || "", role: "Player", email: m.email || "", phone: m.phone || "" }))];
   };
   const out = [];
-  for (const c of await q("SELECT * FROM colleges ORDER BY name")) {
+  for (const c of await q("SELECT * FROM alpha_colleges ORDER BY name")) {
     const mine = regs.filter((r) => r.college_id === c.id);
     const events = new Map<number, Row>();
     for (const r of mine) {
@@ -796,8 +796,8 @@ on("POST", "/api/admin/events", tab("events")(async (c) => {
   const tmax = team ? Math.trunc(Number(d.team_max) || tmin) : 1;
   if (tmax < tmin) return json({ error: "Maximum players must be at least the minimum" }, 400);
   const desc = clean(d.description ?? "", 600);
-  const nxt = Number((await one("SELECT COALESCE(MAX(sort),0) + 1 AS n FROM events"))!.n);
-  await run(`INSERT INTO events (slug,name,category,kind,team_min,team_max,description,group_name,reg_status,reg_open,sort,archived,capacity)
+  const nxt = Number((await one("SELECT COALESCE(MAX(sort),0) + 1 AS n FROM alpha_events"))!.n);
+  await run(`INSERT INTO alpha_events (slug,name,category,kind,team_min,team_max,description,group_name,reg_status,reg_open,sort,archived,capacity)
     VALUES (?,?,?,?,?,?,?,?, 'coming_soon', 0, ?, 0, 0)`, [slug, name, cat, team ? "team" : "individual", tmin, tmax, desc, group, nxt]);
   return json({ ok: true, slug, group }, 201);
 }));
@@ -811,14 +811,14 @@ on("PUT", "/api/admin/events/:id", tab("events")(async (c) => {
   };
   const sets: string[] = [], args: (string | number)[] = [];
   for (const [k, cast] of Object.entries(allowed)) if (k in d) { sets.push(`${k}=?`); args.push(cast(d[k])); }
-  if (sets.length) await run(`UPDATE events SET ${sets.join(", ")} WHERE id=?`, [...args, Number(c.p.id)]);
+  if (sets.length) await run(`UPDATE alpha_events SET ${sets.join(", ")} WHERE id=?`, [...args, Number(c.p.id)]);
   return json({ ok: true });
 }));
 
 on("DELETE", "/api/admin/events/:id", tab("events")(async (c) => {
   const id = Number(c.p.id);
-  const refs = (await q("SELECT ref FROM registrations WHERE event_id=?", [id])).map((r) => r.ref);
-  await run("DELETE FROM events WHERE id=?", [id]);
+  const refs = (await q("SELECT ref FROM alpha_registrations WHERE event_id=?", [id])).map((r) => r.ref);
+  await run("DELETE FROM alpha_events WHERE id=?", [id]);
   if (refs.length) await pushSheet({ action: "delete", refs });
   return json({ ok: true });
 }));
@@ -826,13 +826,13 @@ on("DELETE", "/api/admin/events/:id", tab("events")(async (c) => {
 on("PUT", "/api/admin/events/:id/reg-status", tab("events")(async (c) => {
   const st = String((await c.body()).status ?? "");
   if (!(st in STATUS_LABELS)) return json({ error: "Unknown status" }, 400);
-  await run("UPDATE events SET reg_status=?, reg_open=? WHERE id=?", [st, st === "open" ? 1 : 0, Number(c.p.id)]);
+  await run("UPDATE alpha_events SET reg_status=?, reg_open=? WHERE id=?", [st, st === "open" ? 1 : 0, Number(c.p.id)]);
   return json({ ok: true });
 }));
 
 on("POST", "/api/admin/registration-window", tab("events")(async (c) => {
   const isOpen = truthy((await c.body()).open) ? 1 : 0;
-  await run("UPDATE events SET reg_open=?, reg_status=? WHERE archived=0", [isOpen, isOpen ? "open" : "closed"]);
+  await run("UPDATE alpha_events SET reg_open=?, reg_status=? WHERE archived=0", [isOpen, isOpen ? "open" : "closed"]);
   return json({ ok: true, open: Boolean(isOpen) });
 }));
 
@@ -848,8 +848,8 @@ on("POST", "/api/admin/notify", tab("msgs")(async (c) => {
   return json({ ok: true, channels: chans });
 }));
 
-on("GET", "/api/admin/outbox", tab("msgs")(async () => json(await q(`SELECT o.*, r.name, r.ref, r.event_id FROM outbox o
-  LEFT JOIN registrations r ON r.id = o.registration_id ORDER BY o.id DESC LIMIT 300`))));
+on("GET", "/api/admin/outbox", tab("msgs")(async () => json(await q(`SELECT o.*, r.name, r.ref, r.event_id FROM alpha_outbox o
+  LEFT JOIN alpha_registrations r ON r.id = o.registration_id ORDER BY o.id DESC LIMIT 300`))));
 
 on("POST", "/api/admin/sheet", tab("sheet")(async (c) => {
   const url = clean((await c.body()).url, 400);
@@ -877,9 +877,9 @@ on("GET", "/api/admin/export.csv", tab("regs")(async () => {
 }));
 
 on("GET", "/api/admin/backup.json", tab("sheet")(async () => {
-  const data = { exported_at: nowIso(), events: await q("SELECT * FROM events"),
-    colleges: (await q("SELECT * FROM colleges")).map((c) => Object.fromEntries(Object.entries(c).filter(([k]) => !k.endsWith("_hash")))),
-    registrations: await q("SELECT * FROM registrations") };
+  const data = { exported_at: nowIso(), events: await q("SELECT * FROM alpha_events"),
+    colleges: (await q("SELECT * FROM alpha_colleges")).map((c) => Object.fromEntries(Object.entries(c).filter(([k]) => !k.endsWith("_hash")))),
+    registrations: await q("SELECT * FROM alpha_registrations") };
   return new Response(JSON.stringify(data, null, 2), { headers: { "Content-Type": "application/json",
     "Content-Disposition": "attachment; filename=alpha-backup.json", "Cache-Control": "no-store" } });
 }));
@@ -972,12 +972,12 @@ const SECTIONS: [string, string][] = [
 
 on("GET", "/api/content", async () => {
   const out: Record<string, { id: number; body: string }[]> = Object.fromEntries(SECTIONS.map(([k]) => [k, []]));
-  for (const r of await q("SELECT id, section, body FROM paragraphs ORDER BY section, position, id")) (out[r.section] ||= []).push({ id: r.id, body: r.body });
+  for (const r of await q("SELECT id, section, body FROM alpha_paragraphs ORDER BY section, position, id")) (out[r.section] ||= []).push({ id: r.id, body: r.body });
   return json(out);
 });
 
 on("GET", "/api/admin/content", tab("content")(async () => {
-  const rows = await q("SELECT id, section, body FROM paragraphs ORDER BY section, position, id");
+  const rows = await q("SELECT id, section, body FROM alpha_paragraphs ORDER BY section, position, id");
   return json({ sections: SECTIONS.map(([key, label]) => ({ key, label,
     items: rows.filter((r) => r.section === key).map((r) => ({ id: r.id, body: r.body })) })) });
 }));
@@ -987,20 +987,20 @@ on("POST", "/api/admin/content", tab("content")(async (c) => {
   const sec = String(d.section ?? ""), body = String(d.body ?? "").trim().slice(0, 2000);
   if (!SECTIONS.some(([k]) => k === sec)) return json({ error: "Unknown section" }, 400);
   if (!body) return json({ error: "Write the paragraph first" }, 400);
-  const pos = Number((await one("SELECT COALESCE(MAX(position),0)+1 AS n FROM paragraphs WHERE section=?", [sec]))!.n);
-  await run("INSERT INTO paragraphs (section, body, position, created_at) VALUES (?,?,?,?)", [sec, body, pos, nowIso()]);
+  const pos = Number((await one("SELECT COALESCE(MAX(position),0)+1 AS n FROM alpha_paragraphs WHERE section=?", [sec]))!.n);
+  await run("INSERT INTO alpha_paragraphs (section, body, position, created_at) VALUES (?,?,?,?)", [sec, body, pos, nowIso()]);
   return json({ ok: true }, 201);
 }));
 
 on("PUT", "/api/admin/content/:id", tab("content")(async (c) => {
   const body = String((await c.body()).body ?? "").trim().slice(0, 2000);
   if (!body) return json({ error: "The paragraph cannot be empty" }, 400);
-  await run("UPDATE paragraphs SET body=? WHERE id=?", [body, Number(c.p.id)]);
+  await run("UPDATE alpha_paragraphs SET body=? WHERE id=?", [body, Number(c.p.id)]);
   return json({ ok: true });
 }));
 
 on("DELETE", "/api/admin/content/:id", tab("content")(async (c) => {
-  await run("DELETE FROM paragraphs WHERE id=?", [Number(c.p.id)]);
+  await run("DELETE FROM alpha_paragraphs WHERE id=?", [Number(c.p.id)]);
   return json({ ok: true });
 }));
 
@@ -1013,7 +1013,7 @@ on("POST", "/api/admin/access/dept-password", superOnly(async (c) => {
 
 // ------------------------------------------------------------------ access: people and their tabs (Super Admin)
 async function userPublic(u: Row) {
-  const col = u.college_id ? await one("SELECT name FROM colleges WHERE id=?", [u.college_id]) : null;
+  const col = u.college_id ? await one("SELECT name FROM alpha_colleges WHERE id=?", [u.college_id]) : null;
   return { id: u.id, email: u.email, name: u.name || "", role: u.role, role_label: ROLE_LABEL[u.role] || u.role,
     tabs: tabsOf(u), custom_tabs: u.role !== "super" && Boolean(u.tabs), active: Boolean(u.active),
     college_id: u.college_id ?? null, college: col?.name ?? "", rep_role: u.rep_role || "",
@@ -1022,7 +1022,7 @@ async function userPublic(u: Row) {
 
 on("GET", "/api/admin/users", superOnly(async (c) => {
   const users = [];
-  for (const u of await q("SELECT * FROM admin_users ORDER BY FIELD(role,'super','dept','rep'), email")) users.push(await userPublic(u));
+  for (const u of await q("SELECT * FROM alpha_admin_users ORDER BY FIELD(role,'super','dept','rep'), email")) users.push(await userPublic(u));
   return json({ users, me: (await who(c))?.email ?? null, tabs: TABS.map(([key, label]) => ({ key, label })), defaults: DEFAULT_TABS });
 }));
 
@@ -1032,68 +1032,68 @@ on("POST", "/api/admin/users", superOnly(async (c) => {
   const role = ["super", "dept", "rep"].includes(d.role) ? d.role : "";
   if (!EMAIL_RE.test(email)) return json({ error: "Enter a valid email" }, 400);
   if (!role) return json({ error: "Choose a role" }, 400);
-  if (await one("SELECT 1 FROM admin_users WHERE email=?", [email])) return json({ error: `${email} is already in the list` }, 409);
+  if (await one("SELECT 1 FROM alpha_admin_users WHERE email=?", [email])) return json({ error: `${email} is already in the list` }, 409);
   let collegeId: number | null = null, repRole = "";
   if (role === "rep") {
     repRole = String(d.rep_role || "").toUpperCase() === "ACL" ? "ACL" : "CL";
-    const col = await one("SELECT * FROM colleges WHERE id=?", [Number(d.college_id)]);
+    const col = await one("SELECT * FROM alpha_colleges WHERE id=?", [Number(d.college_id)]);
     if (!col) return json({ error: "Choose the college" }, 400);
     const r = repRole.toLowerCase(), current = String(col[`${r}_email`] || "");
     if (current && current !== email) {
       return json({ error: `${col.name} already has a ${repRole} (${current}). Change it in Colleges & CL/ACL first.` }, 409);
     }
-    const other = await one("SELECT name FROM colleges WHERE (cl_email=? OR acl_email=?) AND id<>?", [email, email, col.id]);
+    const other = await one("SELECT name FROM alpha_colleges WHERE (cl_email=? OR acl_email=?) AND id<>?", [email, email, col.id]);
     if (other) return json({ error: `${email} is already CL/ACL of ${other.name}` }, 409);
-    await run(`UPDATE colleges SET ${r}_email=?, ${r}_name=IF(?<>'', ?, ${r}_name) WHERE id=?`, [email, name, name, col.id]);
+    await run(`UPDATE alpha_colleges SET ${r}_email=?, ${r}_name=IF(?<>'', ?, ${r}_name) WHERE id=?`, [email, name, name, col.id]);
     await ensureCollegePin(col.id);
     collegeId = col.id;
   }
-  const { id } = await run("INSERT INTO admin_users (email, name, role, active, college_id, rep_role, created_at) VALUES (?,?,?,1,?,?,?)",
+  const { id } = await run("INSERT INTO alpha_admin_users (email, name, role, active, college_id, rep_role, created_at) VALUES (?,?,?,1,?,?,?)",
     [email, name, role, collegeId, repRole, nowIso()]);
-  return json({ ok: true, user: await userPublic((await one("SELECT * FROM admin_users WHERE id=?", [id]))!) }, 201);
+  return json({ ok: true, user: await userPublic((await one("SELECT * FROM alpha_admin_users WHERE id=?", [id]))!) }, 201);
 }));
 
 async function guardLastSuper(c: Ctx, u: Row, removing: boolean) {
   if (u.email === (await who(c))?.email && removing) return "You can't remove or switch off your own access.";
   if (u.role === "super" && removing) {
-    const n = Number((await one("SELECT COUNT(*) n FROM admin_users WHERE role='super' AND active=1 AND id<>?", [u.id]))!.n);
+    const n = Number((await one("SELECT COUNT(*) n FROM alpha_admin_users WHERE role='super' AND active=1 AND id<>?", [u.id]))!.n);
     if (!n) return "Keep at least one active Super Admin.";
   }
   return "";
 }
 
 on("PUT", "/api/admin/users/:id", superOnly(async (c) => {
-  const u = await one("SELECT * FROM admin_users WHERE id=?", [Number(c.p.id)]);
+  const u = await one("SELECT * FROM alpha_admin_users WHERE id=?", [Number(c.p.id)]);
   if (!u) return json({ error: "Not found" }, 404);
   const d = await c.body();
   if ("active" in d) {
     const on = truthy(d.active);
     const err = on ? "" : await guardLastSuper(c, u, true);
     if (err) return json({ error: err }, 400);
-    await run("UPDATE admin_users SET active=? WHERE id=?", [on ? 1 : 0, u.id]);
+    await run("UPDATE alpha_admin_users SET active=? WHERE id=?", [on ? 1 : 0, u.id]);
   }
   if ("role" in d && ["super", "dept"].includes(d.role) && u.role !== "rep" && d.role !== u.role) {
     const err = d.role !== "super" ? await guardLastSuper(c, u, true) : "";
     if (err) return json({ error: err }, 400);
-    await run("UPDATE admin_users SET role=?, tabs=NULL WHERE id=?", [d.role, u.id]);
+    await run("UPDATE alpha_admin_users SET role=?, tabs=NULL WHERE id=?", [d.role, u.id]);
   }
   if ("tabs" in d) {
     if (u.role === "super") return json({ error: "A Super Admin always has every tab." }, 400);
     const tabs = d.tabs === null ? null : (Array.isArray(d.tabs) ? d.tabs : []).map(String).filter((t: string) => ALL_TABS.includes(t) && t !== "access");
-    await run("UPDATE admin_users SET tabs=? WHERE id=?", [tabs === null ? null : JSON.stringify(tabs), u.id]);
+    await run("UPDATE alpha_admin_users SET tabs=? WHERE id=?", [tabs === null ? null : JSON.stringify(tabs), u.id]);
   }
-  return json({ ok: true, user: await userPublic((await one("SELECT * FROM admin_users WHERE id=?", [u.id]))!) });
+  return json({ ok: true, user: await userPublic((await one("SELECT * FROM alpha_admin_users WHERE id=?", [u.id]))!) });
 }));
 
 on("DELETE", "/api/admin/users/:id", superOnly(async (c) => {
-  const u = await one("SELECT * FROM admin_users WHERE id=?", [Number(c.p.id)]);
+  const u = await one("SELECT * FROM alpha_admin_users WHERE id=?", [Number(c.p.id)]);
   if (!u) return json({ error: "Not found" }, 404);
   const err = await guardLastSuper(c, u, true);
   if (err) return json({ error: err }, 400);
   if (u.role === "rep" && u.college_id && u.rep_role) {
     const r = u.rep_role === "ACL" ? "acl" : "cl";
-    await run(`UPDATE colleges SET ${r}_email='' WHERE id=? AND ${r}_email=?`, [u.college_id, u.email]);
+    await run(`UPDATE alpha_colleges SET ${r}_email='' WHERE id=? AND ${r}_email=?`, [u.college_id, u.email]);
   }
-  await run("DELETE FROM admin_users WHERE id=?", [u.id]);
+  await run("DELETE FROM alpha_admin_users WHERE id=?", [u.id]);
   return json({ ok: true });
 }));
