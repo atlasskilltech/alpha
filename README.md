@@ -36,7 +36,7 @@ npm run build && npm start
 
 | Page | URL | Original file |
 |---|---|---|
-| Website (intro, hero video, countdown, events bookshelf, CL Meet, Legacy, How it works) | `/` | `index.html` + `intro.js`, `shelf.js`, `home.js`, `countdown.js`, `fx.js`, `fx2.js`, `cursor.js` |
+| Website (intro video, hero video, countdown, events bookshelf, CL Meet, Legacy, How it works) | `/` | `index.html` + `introVideo.ts` (new), `shelf.js`, `home.js`, `countdown.js`, `fx.js`, `fx2.js`, `cursor.js` |
 | How to register | `/register` | `register.html` |
 | CL / ACL portal | `/rep` (`/clmeet` → `/rep?event=cl-meet`) | `rep.html` + `rep.js`, `celebrate.js` |
 | Entry pass with QR | `/ticket/<token>` | `ticket.html` + `ticket.js` |

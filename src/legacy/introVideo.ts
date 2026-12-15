@@ -1,7 +1,7 @@
 /**
- * Opening screen of the trial home page (/trailpage): the ALPHA intro video plays once, stops on its last
+ * Opening screen of the home page: the ALPHA intro video plays once, stops on its last
  * frame (panther, ALPHA, "Rule the game"), then "Enter the arena" appears under it.
- * The music and the Enter button work exactly as in intro.ts.
+ * Also plays the first-page music, and the Enter button lifts the screen.
  */
 import { api, Scope } from "./common";
 
@@ -51,7 +51,7 @@ export function initIntroVideo(scope: Scope) {
     if (again && again.catch) again.catch(blocked);
   };
   scope.on(video, "error", onError);
-  // tall screens only: the video's own background, mirrored above and below it (see TrialHomePage.css)
+  // tall screens only: the video's own background, mirrored above and below it (see HomeIntroVideo.css)
   const bg = intro.querySelector<HTMLElement>(".iv-bg");
   const tall = matchMedia("(max-aspect-ratio: 1/1)");
   let bgLoaded = false;

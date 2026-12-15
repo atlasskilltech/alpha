@@ -1,7 +1,8 @@
 "use client";
 import { useLegacy } from "../useLegacy";
 import { initCommon } from "../common";
-import { initIntro } from "../intro";
+import { initIntroVideo } from "../introVideo";
+import "./HomeIntroVideo.css";
 import { initCursor } from "../cursor";
 import { initShelf } from "../shelf";
 import { initHome } from "../home";
@@ -19,11 +20,11 @@ const FACES = (
   </>
 );
 
-/** The original static/index.html, script for script in the same order. */
+/** The original static/index.html, script for script in the same order; the opening screen plays the intro video. */
 export default function HomePage() {
   useLegacy((scope) => {
     initCommon(scope);
-    initIntro(scope);
+    initIntroVideo(scope);
     initCursor(scope);
     const renderShelf = initShelf(scope);
     initHome(scope, renderShelf);
@@ -34,22 +35,20 @@ export default function HomePage() {
 
   return (
     <>
-      <div id="intro" className="intro">
-        <canvas className="i-fx" aria-hidden="true" />
-        <div className="i-ball" aria-hidden="true">
-          <svg viewBox="0 0 100 100">
-            <circle cx="50" cy="50" r="46" fill="#eaf4ff" stroke="#7fd8ff" strokeWidth="2" />
-            <polygon points="50,33 64,43 59,60 41,60 36,43" fill="#0a1634" />
-            <path d="M50 33 V8 M64 43 L88 34 M59 60 L74 84 M41 60 L26 84 M36 43 L12 34" stroke="#0a1634" strokeWidth="3" fill="none" />
-          </svg>
-        </div>
-        <div className="i-center">
-          <div className="i-word" id="iWord"><span>A</span><span>L</span><span>P</span><span>H</span><span>A</span></div>
-        </div>
-        <svg className="i-arc" id="iArc" aria-hidden="false" role="img" aria-label="Rule the game">
-          <defs><path id="iPath" d="" /></defs>
-          <text className="i-arc-text"><textPath href="#iPath" startOffset="50%" textAnchor="middle">RULE THE GAME</textPath></text>
-        </svg>
+      <div id="intro" className="intro intro-video">
+        <div className="iv-bg" data-src={media("intro-alpha-bg-tall.jpg")} aria-hidden="true" />
+        <video
+          className="iv-video"
+          muted
+          playsInline
+          preload="auto"
+          disablePictureInPicture
+          disableRemotePlayback
+          poster={media("intro-alpha-start.jpg")}
+          src={media("intro-alpha.mp4")}
+          data-end={media("intro-alpha-end.jpg")}
+          aria-label="ALPHA Intercollegiate Sports Fest. Rule the game."
+        />
         <div className="i-foot">
           <button className="i-enter btn btn-primary" type="button">ENTER THE ARENA</button>
         </div>
