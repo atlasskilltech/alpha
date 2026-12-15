@@ -728,7 +728,7 @@ export function initAdmin(scope: Scope) {
       <td><b>${esc(r.name)}</b><div style="font-size:.8rem;line-height:1.6"><a href="mailto:${esc(r.email)}" style="color:var(--cyan)">${esc(r.email)}</a><br><a href="tel:${esc(r.phone)}">${esc(r.phone)}</a></div></td>
       <td>${esc(r.company)}</td>
       <td><span class="pill ${r.sponsor_type === "monetary" ? "open" : ""}">${esc(r.type_label)}</span></td>
-      <td style="font-size:.86rem;white-space:pre-wrap;max-width:360px">${esc(r.message)}${r.notify_status ? `<div class="muted" style="font-size:.72rem;margin-top:6px">Email: ${esc(r.notify_status)}</div>` : ""}</td>
+      <td style="font-size:.86rem;white-space:pre-wrap;max-width:360px">${esc(r.message)}${r.notify_status ? `<div class="muted" style="font-size:.72rem;margin-top:6px">Email · ${esc(r.notify_status)}</div>` : ""}</td>
       <td><select data-sp-status="${r.id}" style="min-width:130px">${opts(r.status)}</select></td>
       <td><textarea data-sp-note="${r.id}" rows="2" maxlength="2000" placeholder="Add a note…" style="min-width:190px;font-size:.85rem">${esc(r.note || "")}</textarea></td>
       <td><button class="btn btn-danger btn-sm" data-sp-del="${r.id}" data-name="${esc(r.company)}">Delete</button></td></tr>`).join("")

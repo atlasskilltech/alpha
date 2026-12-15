@@ -1142,7 +1142,47 @@ async function notifySponsor(id: number) {
       status = `failed: ${String((e as Error).message || e)}`.slice(0, 250);
     }
   }
-  await run("UPDATE alpha_sponsor_enquiries SET notify_status=? WHERE id=?", [status.slice(0, 255), id]);
+  // confirmation to the person who sent the enquiry
+  let sender = "not sent: SENDGRID_API_KEY is not set";
+  if (sendgridReady()) {
+    try {
+      await sendSponsorConfirmation(r, to[0]);
+      sender = "confirmation sent";
+    } catch (e) {
+      sender = `confirmation failed: ${String((e as Error).message || e)}`;
+    }
+  }
+  const both = `Team: ${status.slice(0, 120)} · Sender: ${sender.slice(0, 110)}`;
+  await run("UPDATE alpha_sponsor_enquiries SET notify_status=? WHERE id=?", [both.slice(0, 255), id]);
+}
+
+/** "We received your enquiry" email to the sponsor, with what they sent and the contact person. Replies go to the team. */
+async function sendSponsorConfirmation(r: Row, teamEmail?: string) {
+  const type = SPONSOR_TYPES[r.sponsor_type] || r.sponsor_type;
+  const rows: [string, string][] = [["Company", r.company], ["Type of sponsorship", type], ["Phone", r.phone]];
+  const contact = { name: "Hansika Shastri", role: "Vice President (Marketing & Sponsorship)", phone: "+91 77109 27479" };
+  await sendgridMail({
+    to: [r.email],
+    subject: "We received your sponsorship enquiry · ALPHA",
+    ...(teamEmail ? { replyTo: { email: teamEmail, name: "ALPHA Sponsorship Team" } } : {}),
+    text: `Hi ${r.name},\n\nThank you for your interest in partnering with ALPHA Intercollegiate Sports Fest. We have received your sponsorship enquiry, and our sponsorship team will get in touch with you soon.\n\nYour enquiry\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\nMessage:\n${r.message}\n\nFor anything urgent, contact:\n${contact.name}, ${contact.role}\n${contact.phone}\n\nALPHA · Rule the Game`,
+    html: `<div style="background:#03050a;padding:28px 14px;font-family:Arial,sans-serif">
+      <div style="max-width:560px;margin:0 auto;background:#0a0f1c;border:1px solid #1d2a4a;border-radius:16px;padding:28px;color:#eaf2ff">
+        <div style="font-size:26px;font-weight:800;letter-spacing:2px;color:#fff">ALPHA <span style="color:#38e1ff;font-size:12px;letter-spacing:3px">SPORTS FEST</span></div>
+        <h2 style="margin:22px 0 8px;color:#fff;font-size:20px">Thank you, ${htmlEsc(r.name)}!</h2>
+        <p style="margin:0 0 18px;line-height:1.6;color:#c4d0e6">We have received your sponsorship enquiry. Our sponsorship team will get in touch with you soon.</p>
+        <table cellpadding="6" style="border-collapse:collapse;font-size:14px">${rows.map(([k, v]) =>
+          `<tr><td style="color:#8c9ab6">${htmlEsc(k)}</td><td style="color:#fff"><b>${htmlEsc(v)}</b></td></tr>`).join("")}</table>
+        <p style="margin:16px 0 6px;color:#8c9ab6;font-size:14px">Your message</p>
+        <div style="white-space:pre-wrap;border-left:3px solid #38e1ff;padding:8px 12px;background:#0f1830;color:#eaf2ff;font-size:14px">${htmlEsc(r.message)}</div>
+        <div style="margin-top:22px;padding:14px 16px;border:1px solid #1d2a4a;border-radius:12px;font-size:14px;line-height:1.6">
+          <div style="color:#38e1ff;font-size:11px;letter-spacing:2px;text-transform:uppercase">Contact person</div>
+          <b style="color:#fff">${contact.name}</b><br><span style="color:#8c9ab6">${contact.role}</span><br>
+          <a href="tel:${contact.phone.replace(/\s/g, "")}" style="color:#38e1ff;text-decoration:none">${contact.phone}</a>
+        </div>
+        <p style="margin:22px 0 0;color:#8c9ab6;font-size:12px">ALPHA · Rule the Game</p>
+      </div></div>`,
+  });
 }
 
 on("POST", "/api/sponsors", async (c) => {
