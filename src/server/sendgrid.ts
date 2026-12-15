@@ -1,15 +1,15 @@
 /**
  * Sends an email with the SendGrid Web API (https://api.sendgrid.com/v3/mail/send).
- * Needs SENDGRID_API_KEY. The sender is SENDGRID_FROM_EMAIL (a sender verified in SendGrid), else the address in
- * SMTP_FROM; SENDGRID_FROM_NAME names it (default: the fest name).
+ * Needs SENDGRID_API_KEY. Emails are sent from tech@atlasuniversity.edu.in (a sender verified in SendGrid);
+ * SENDGRID_FROM_EMAIL changes it and SENDGRID_FROM_NAME names it (default: the fest name).
  */
 const EMAIL_IN = /[^\s<>"]+@[^\s<>"]+\.[^\s<>"]+/;
 
 export const sendgridReady = () => Boolean(process.env.SENDGRID_API_KEY);
 
-function sender(fallback: string) {
-  const raw = process.env.SENDGRID_FROM_EMAIL || process.env.SMTP_FROM || "";
-  return (raw.match(EMAIL_IN) || [fallback])[0];
+const DEFAULT_FROM = "tech@atlasuniversity.edu.in";
+function sender() {
+  return ((process.env.SENDGRID_FROM_EMAIL || "").match(EMAIL_IN) || [DEFAULT_FROM])[0];
 }
 
 export async function sendgridMail(m: { to: string[]; subject: string; text: string; html: string; replyTo?: { email: string; name?: string } }) {
@@ -17,7 +17,7 @@ export async function sendgridMail(m: { to: string[]; subject: string; text: str
   if (!key) throw new Error("SENDGRID_API_KEY is not set");
   const body = {
     personalizations: [{ to: m.to.map((email) => ({ email })) }],
-    from: { email: sender(m.to[0]), name: process.env.SENDGRID_FROM_NAME || process.env.FEST_NAME || "ALPHA Sports Fest" },
+    from: { email: sender(), name: process.env.SENDGRID_FROM_NAME || process.env.FEST_NAME || "ALPHA Sports Fest" },
     ...(m.replyTo ? { reply_to: m.replyTo } : {}),
     subject: m.subject,
     content: [{ type: "text/plain", value: m.text }, { type: "text/html", value: m.html }],
