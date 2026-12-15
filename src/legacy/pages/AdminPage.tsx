@@ -56,6 +56,7 @@ export function AdminPage() {
             <button data-tab="music">Music</button>
             <button data-tab="sheet">Google Sheet &amp; Backup</button>
             <button data-tab="content">Page Text</button>
+            <button data-tab="sponsors">Sponsors</button>
             <button data-tab="access">Access</button>
           </div>
         </div>
@@ -268,6 +269,31 @@ export function AdminPage() {
               <p className="muted" style={mutedP}>Add, edit or delete the paragraphs for each heading. They appear on the website under that heading.</p>
               <div id="contentSections"></div>
             </div>
+          </section>
+
+          <section className="tab hidden" id="tab-sponsors" style={{ padding: 0 }}>
+            <div className="card panel" style={{ marginBottom: 18 }}>
+              <h3 style={h3}>Sponsorship enquiries</h3>
+              <p className="muted" style={mutedP}>Every enquiry sent from the <b>/sponsors</b> page. Set each one&apos;s status as your team follows it up, and add a note for the team.</p>
+              <div id="spStats" className="stats" style={{ gridTemplateColumns: "repeat(4,1fr)", margin: 0 }}></div>
+            </div>
+            <div className="card panel" style={{ marginBottom: 18 }}>
+              <h3 style={{ ...h3, fontSize: "1.3rem" }}>Email notification</h3>
+              <p className="muted" style={mutedP}>Each new enquiry is emailed (SendGrid) to these addresses. Separate several with commas. <span id="spMailState"></span></p>
+              <div className="toolbar" style={{ margin: 0 }}>
+                <input id="spNotify" type="text" placeholder="name@atlasuniversity.edu.in" style={{ maxWidth: 460 }} />
+                <button className="btn btn-primary btn-sm" id="spNotifySave">Save email</button>
+              </div>
+            </div>
+            <div className="toolbar">
+              <input id="spQ" placeholder="Search name, email, phone, company…" />
+              <select id="spType"><option value="">All types</option><option value="monetary">Monetary</option><option value="barter">Barter</option><option value="dual">Dual</option></select>
+              <select id="spStatus"><option value="">All statuses</option><option value="new">New</option><option value="contacted">Contacted</option><option value="closed">Closed</option></select>
+              <button className="btn btn-ghost btn-sm" id="spExport">Export CSV</button>
+            </div>
+            <div className="card tbl-wrap" style={{ padding: 0 }}><table className="data" style={{ minWidth: 1100 }}><thead><tr>
+              <th>Received</th><th>Name</th><th>Company</th><th>Type</th><th style={{ minWidth: 260 }}>Message</th><th>Status</th><th style={{ minWidth: 200 }}>Team note</th><th></th></tr></thead>
+              <tbody id="spRows"></tbody></table></div>
           </section>
 
           <section className="tab hidden" id="tab-access" data-super="1" style={{ padding: 0 }}>

@@ -65,6 +65,7 @@ export default function HomePage() {
             <a href="/leaderboard">Leaderboard</a>
             <a href="/register">How to register</a>
             <a href="/my-events">My Events</a>
+            <a href="/sponsors">Sponsors</a>
             <a href="/rep" data-rep-nav="" className="btn btn-primary btn-sm">CL / ACL login</a>
           </nav>
           <button className="burger" aria-label="Menu">☰</button>

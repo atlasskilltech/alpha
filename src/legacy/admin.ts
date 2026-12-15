@@ -224,7 +224,7 @@ export function initAdmin(scope: Scope) {
     if (name !== "scan") stopCam();
     const loaders: Record<string, () => unknown> = {
       dash: loadDash, regs: loadRegs, score: loadScore, scan: loadScan, colleges: () => { loadColleges(); loadManualOptions(); },
-      msgs: loadMsgs, events: loadEventsAdmin, sheet: loadSheet, music: loadMusic, countdown: loadCountdown, content: loadContentAdmin, access: loadAccess, records: loadRecords,
+      msgs: loadMsgs, events: loadEventsAdmin, sheet: loadSheet, music: loadMusic, countdown: loadCountdown, content: loadContentAdmin, access: loadAccess, records: loadRecords, sponsors: loadSponsors,
     };
     (loaders[name] || (() => {}))();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -707,6 +707,78 @@ export function initAdmin(scope: Scope) {
         enabled: $<HTMLInputElement>("#cdEnabled").checked, label: $<HTMLInputElement>("#cdLabel").value.trim(), target: $<HTMLInputElement>("#cdTarget").value } });
       toast("Countdown saved"); loadCountdown();
     } catch (err: any) { toast(err.message, "err"); }
+  });
+
+  // ---------- sponsorship enquiries (from /sponsors)
+  let SPONSORS: any[] = [];
+  const spDate = (iso: string) => esc(String(iso || "").replace("T", " ").slice(0, 16));
+  async function loadSponsors() {
+    const type = $<HTMLSelectElement>("#spType").value, status = $<HTMLSelectElement>("#spStatus").value;
+    const qs = $<HTMLInputElement>("#spQ").value.trim();
+    const d = await api(`/api/admin/sponsors?type=${type}&status=${status}&q=${encodeURIComponent(qs)}`);
+    if (!alive) return;
+    SPONSORS = d.enquiries;
+    const n = (k: string) => d.counts?.[k] || 0;
+    $("#spStats").innerHTML = ([["All enquiries", n("new") + n("contacted") + n("closed")], ["New", n("new")], ["Contacted", n("contacted")], ["Closed", n("closed")]] as [string, number][])
+      .map(([l, v]) => `<div class="card stat"><b>${v}</b><span>${l}</span></div>`).join("");
+    const opts = (cur: string) => Object.entries(d.statuses as Record<string, string>)
+      .map(([k, l]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${esc(l)}</option>`).join("");
+    $("#spRows").innerHTML = SPONSORS.map((r) => `<tr>
+      <td style="white-space:nowrap;font-size:.82rem">${spDate(r.created_at)}</td>
+      <td><b>${esc(r.name)}</b><div style="font-size:.8rem;line-height:1.6"><a href="mailto:${esc(r.email)}" style="color:var(--cyan)">${esc(r.email)}</a><br><a href="tel:${esc(r.phone)}">${esc(r.phone)}</a></div></td>
+      <td>${esc(r.company)}</td>
+      <td><span class="pill ${r.sponsor_type === "monetary" ? "open" : ""}">${esc(r.type_label)}</span></td>
+      <td style="font-size:.86rem;white-space:pre-wrap;max-width:360px">${esc(r.message)}${r.notify_status ? `<div class="muted" style="font-size:.72rem;margin-top:6px">Email: ${esc(r.notify_status)}</div>` : ""}</td>
+      <td><select data-sp-status="${r.id}" style="min-width:130px">${opts(r.status)}</select></td>
+      <td><textarea data-sp-note="${r.id}" rows="2" maxlength="2000" placeholder="Add a note…" style="min-width:190px;font-size:.85rem">${esc(r.note || "")}</textarea></td>
+      <td><button class="btn btn-danger btn-sm" data-sp-del="${r.id}" data-name="${esc(r.company)}">Delete</button></td></tr>`).join("")
+      || `<tr><td colspan="8" class="muted" style="padding:24px">No enquiries yet.</td></tr>`;
+    loadSponsorSettings();
+  }
+  async function loadSponsorSettings() {
+    try {
+      const s = await api("/api/admin/sponsor-settings");
+      if (!alive) return;
+      const inp = $<HTMLInputElement>("#spNotify"), btn = $<HTMLButtonElement>("#spNotifySave");
+      if (document.activeElement !== inp) inp.value = s.notify_email || "";
+      inp.disabled = btn.disabled = !s.can_edit;
+      $("#spMailState").innerHTML = (s.sendgrid ? "" : '<b style="color:var(--bad)">SENDGRID_API_KEY is not set on the server, so no email is sent.</b> ')
+        + (s.can_edit ? "" : "Only the Super Admin can change it.");
+    } catch { /* the list still works */ }
+  }
+  ["spType", "spStatus"].forEach((id) => scope.on($("#" + id), "change", loadSponsors));
+  let spT: ReturnType<typeof setTimeout> | undefined;
+  scope.on($("#spQ"), "input", () => { clearTimeout(spT); spT = later(loadSponsors, 250); });
+  scope.on($("#spRows"), "change", async (e: Event) => {
+    const t = e.target as HTMLElement;
+    try {
+      if (t.dataset.spStatus) {
+        await api(`/api/admin/sponsors/${t.dataset.spStatus}`, { method: "PUT", body: { status: (t as HTMLSelectElement).value } });
+        toast("Status saved"); loadSponsors();
+      } else if (t.dataset.spNote) {
+        await api(`/api/admin/sponsors/${t.dataset.spNote}`, { method: "PUT", body: { note: (t as HTMLTextAreaElement).value } });
+        toast("Note saved");
+      }
+    } catch (err: any) { toast(err.message, "err"); }
+  });
+  scope.on($("#spRows"), "click", async (e: Event) => {
+    const del = (e.target as Element).closest<HTMLElement>("[data-sp-del]");
+    if (!del || !confirm(`Delete the enquiry from ${del.dataset.name}? This cannot be undone.`)) return;
+    try { await api(`/api/admin/sponsors/${del.dataset.spDel}`, { method: "DELETE" }); toast("Enquiry deleted"); loadSponsors(); }
+    catch (err: any) { toast(err.message, "err"); }
+  });
+  scope.on($("#spNotifySave"), "click", async () => {
+    try {
+      const r = await api("/api/admin/sponsor-settings", { method: "PUT", body: { notify_email: $<HTMLInputElement>("#spNotify").value } });
+      $<HTMLInputElement>("#spNotify").value = r.notify_email; toast("Notification email saved");
+    } catch (err: any) { toast(err.message, "err"); }
+  });
+  scope.on($("#spExport"), "click", () => {
+    const cols: [string, string][] = [["created_at", "Received"], ["name", "Full name"], ["email", "Email"], ["phone", "Phone"], ["company", "Company"],
+      ["type_label", "Type of sponsorship"], ["message", "Message"], ["status_label", "Status"], ["note", "Team note"]];
+    const cell = (v: unknown) => { let t = String(v ?? ""); if (/^[=+\-@\t]/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+    const csv = [cols.map(([, h]) => h).join(","), ...SPONSORS.map((r) => cols.map(([k]) => cell(r[k])).join(","))].join("\r\n");
+    download("alpha-sponsor-enquiries.csv", "\ufeff" + csv, "text/csv");
   });
 
   boot();

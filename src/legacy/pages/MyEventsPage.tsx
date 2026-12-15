@@ -11,7 +11,7 @@ export default function MyEventsPage() {
       <header className="nav">
         <div className="wrap">
           <a href="/" className="logo">ALPHA <b>·</b> <small>SPORTS FEST</small></a>
-          <nav className="links"><a href="/">Home</a><a href="/leaderboard">Leaderboard</a><a href="/my-events">My Events</a><a href="/rep">CL / ACL</a></nav>
+          <nav className="links"><a href="/">Home</a><a href="/leaderboard">Leaderboard</a><a href="/my-events">My Events</a><a href="/sponsors">Sponsors</a><a href="/rep">CL / ACL</a></nav>
           <button className="burger" aria-label="Menu">☰</button>
         </div>
       </header>

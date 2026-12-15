@@ -5,9 +5,10 @@
 import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { getSetting, nowIso, one, q, run, setSetting, type Row } from "./db";
 import {
-  cfg, emailLater, getChannels, notifyMap, parseMembers, pushRegistration, pushSheet, queueConfirmation, REG_SQL,
+  cfg, emailLater, getChannels, later, notifyMap, parseMembers, pushRegistration, pushSheet, queueConfirmation, REG_SQL,
   SHEET_HEADERS, sheetRow,
 } from "./notify";
+import { sendgridMail, sendgridReady } from "./sendgrid";
 import { checkPassword, hashPassword } from "./password";
 import { readSession, sessionCookie, type SessionData } from "./session";
 import { extOf, findTrack, MUSIC_EXT, readLocal, contentType, removeTrack, secureFilename, storeTrack, trackUrl, tracks } from "./music";
@@ -152,7 +153,8 @@ const hit = (key: string) => attempts.set(key, [...(attempts.get(key) || []), Da
 export const TABS: [string, string][] = [
   ["dash", "Dashboard"], ["regs", "Registrations"], ["score", "Scoring"], ["scan", "Check-in / QR"],
   ["records", "College Records"], ["colleges", "Colleges & CL/ACL"], ["msgs", "Messages"], ["events", "Events & Window"],
-  ["countdown", "Countdown"], ["music", "Music"], ["sheet", "Google Sheet & Backup"], ["content", "Page Text"], ["access", "Access"],
+  ["countdown", "Countdown"], ["music", "Music"], ["sheet", "Google Sheet & Backup"], ["content", "Page Text"], ["sponsors", "Sponsors"],
+  ["access", "Access"],
 ];
 const ALL_TABS = TABS.map(([k]) => k);
 export const DEFAULT_TABS: Record<string, string[]> = {
@@ -1096,4 +1098,124 @@ on("DELETE", "/api/admin/users/:id", superOnly(async (c) => {
   }
   await run("DELETE FROM alpha_admin_users WHERE id=?", [u.id]);
   return json({ ok: true });
+}));
+
+// ------------------------------------------------------------------ sponsors
+// Sponsorship enquiries from /sponsors. Each one is saved, and an email goes (SendGrid) to the notification
+// address(es), which the Super Admin sets in the admin Sponsors tab.
+const SPONSOR_TYPES: Record<string, string> = { monetary: "Monetary", barter: "Barter", dual: "Dual" };
+const SPONSOR_STATUSES: Record<string, string> = { new: "New", contacted: "Contacted", closed: "Closed" };
+const SPONSOR_NOTIFY_DEFAULT = "tech@atlasuniversity.edu.in";
+const sponsorNotifyList = async () =>
+  (await getSetting("sponsor_notify_email", SPONSOR_NOTIFY_DEFAULT)).split(/[\s,;]+/).filter((e) => EMAIL_RE.test(e));
+const htmlEsc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+
+async function notifySponsor(id: number) {
+  const r = await one("SELECT * FROM alpha_sponsor_enquiries WHERE id=?", [id]);
+  if (!r) return;
+  const to = await sponsorNotifyList();
+  let status: string;
+  if (!sendgridReady()) status = "not sent: SENDGRID_API_KEY is not set";
+  else if (!to.length) status = "not sent: no notification email set";
+  else {
+    const type = SPONSOR_TYPES[r.sponsor_type] || r.sponsor_type;
+    const rows: [string, string][] = [["Name", r.name], ["Email", r.email], ["Phone", r.phone], ["Company", r.company],
+      ["Type of sponsorship", type], ["Received", r.created_at]];
+    const site = (process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, "");
+    try {
+      await sendgridMail({
+        to,
+        subject: `New sponsorship enquiry: ${r.company} (${type})`,
+        replyTo: { email: r.email, name: r.name },
+        text: `A new sponsorship enquiry was sent from the ALPHA website.\n\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\nMessage:\n${r.message}\n${site ? `\nSee all enquiries: ${site}/admin (Sponsors tab)\n` : ""}`,
+        html: `<div style="font-family:Arial,sans-serif;font-size:14px;color:#111">
+          <h2 style="margin:0 0 12px">New sponsorship enquiry</h2>
+          <table cellpadding="6" style="border-collapse:collapse">${rows.map(([k, v]) =>
+            `<tr><td style="color:#555">${htmlEsc(k)}</td><td><b>${htmlEsc(v)}</b></td></tr>`).join("")}</table>
+          <p style="margin:16px 0 6px;color:#555">Message</p>
+          <div style="white-space:pre-wrap;border-left:3px solid #2f7bff;padding:8px 12px;background:#f4f7ff">${htmlEsc(r.message)}</div>
+          ${site ? `<p style="margin-top:16px"><a href="${htmlEsc(site)}/admin">Open the admin portal</a> (Sponsors tab). Reply to this email to answer ${htmlEsc(r.name)}.</p>` : ""}
+        </div>`,
+      });
+      status = `sent to ${to.join(", ")}`;
+    } catch (e) {
+      status = `failed: ${String((e as Error).message || e)}`.slice(0, 250);
+    }
+  }
+  await run("UPDATE alpha_sponsor_enquiries SET notify_status=? WHERE id=?", [status.slice(0, 255), id]);
+}
+
+on("POST", "/api/sponsors", async (c) => {
+  const key = "sponsor:" + c.ip;
+  if (throttled(key, 5, 3600)) return json({ error: "Too many enquiries from this device. Please try again later." }, 429);
+  const d = await c.body();
+  if (clean(d.website, 50)) return json({ ok: true }); // hidden field: only bots fill it
+  const name = clean(d.name, 120), email = clean(d.email, 160).toLowerCase(), phone = clean(d.phone, 20);
+  const company = clean(d.company, 160), type = clean(d.sponsor_type, 20).toLowerCase();
+  const message = String(d.message ?? "").replace(/\r\n/g, "\n").trim().slice(0, 3000);
+  if (name.length < 2) return json({ error: "Enter your full name" }, 400);
+  if (!EMAIL_RE.test(email)) return json({ error: "Enter a valid email address" }, 400);
+  if (!validPhone(phone)) return json({ error: "Enter a valid 10-digit phone number" }, 400);
+  if (!company) return json({ error: "Enter your company name" }, 400);
+  if (!SPONSOR_TYPES[type]) return json({ error: "Choose the type of sponsorship" }, 400);
+  if (message.length < 5) return json({ error: "Write a short message about your sponsorship" }, 400);
+  hit(key);
+  const { id } = await run(`INSERT INTO alpha_sponsor_enquiries (name,email,phone,company,sponsor_type,message,status,ip,created_at)
+    VALUES (?,?,?,?,?,?,'new',?,?)`, [name, email, phone, company, type, message, c.ip.slice(0, 64), nowIso()]);
+  later(() => notifySponsor(id));
+  return json({ ok: true, message: "Thank you! Your enquiry has been sent. Our sponsorship team will get in touch with you soon." });
+});
+
+on("GET", "/api/admin/sponsors", tab("sponsors")(async (c) => {
+  const type = clean(c.url.searchParams.get("type"), 20), status = clean(c.url.searchParams.get("status"), 20);
+  const qs = clean(c.url.searchParams.get("q"), 80);
+  const where: string[] = [], args: (string | number)[] = [];
+  if (SPONSOR_TYPES[type]) { where.push("sponsor_type=?"); args.push(type); }
+  if (SPONSOR_STATUSES[status]) { where.push("status=?"); args.push(status); }
+  if (qs) { where.push("(name LIKE ? OR email LIKE ? OR company LIKE ? OR phone LIKE ?)"); args.push(...Array(4).fill(`%${qs}%`)); }
+  const rows = await q(`SELECT id,name,email,phone,company,sponsor_type,message,status,note,notify_status,created_at,updated_at
+    FROM alpha_sponsor_enquiries ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY id DESC`, args);
+  const counts = await q("SELECT status, COUNT(*) n FROM alpha_sponsor_enquiries GROUP BY status");
+  return json({
+    enquiries: rows.map((r) => ({ ...r, type_label: SPONSOR_TYPES[r.sponsor_type] || r.sponsor_type, status_label: SPONSOR_STATUSES[r.status] || r.status })),
+    counts: Object.fromEntries(counts.map((r) => [r.status, Number(r.n)])),
+    types: SPONSOR_TYPES, statuses: SPONSOR_STATUSES,
+  });
+}));
+
+on("PUT", "/api/admin/sponsors/:id", tab("sponsors")(async (c) => {
+  const d = await c.body();
+  const r = await one("SELECT id FROM alpha_sponsor_enquiries WHERE id=?", [Number(c.p.id)]);
+  if (!r) return json({ error: "Enquiry not found" }, 404);
+  const sets: string[] = [], args: (string | number | null)[] = [];
+  if (d.status !== undefined) {
+    if (!SPONSOR_STATUSES[String(d.status)]) return json({ error: "Unknown status" }, 400);
+    sets.push("status=?"); args.push(String(d.status));
+  }
+  if (d.note !== undefined) { sets.push("note=?"); args.push(String(d.note ?? "").trim().slice(0, 2000) || null); }
+  if (!sets.length) return json({ error: "Nothing to change" }, 400);
+  await run(`UPDATE alpha_sponsor_enquiries SET ${sets.join(", ")}, updated_at=? WHERE id=?`, [...args, nowIso(), r.id]);
+  return json({ ok: true });
+}));
+
+on("DELETE", "/api/admin/sponsors/:id", tab("sponsors")(async (c) => {
+  const { changed } = await run("DELETE FROM alpha_sponsor_enquiries WHERE id=?", [Number(c.p.id)]);
+  return changed ? json({ ok: true }) : json({ error: "Enquiry not found" }, 404);
+}));
+
+on("GET", "/api/admin/sponsor-settings", tab("sponsors")(async (c) => json({
+  notify_email: await getSetting("sponsor_notify_email", SPONSOR_NOTIFY_DEFAULT),
+  sendgrid: sendgridReady(),
+  can_edit: (await who(c))?.role === "super",
+})));
+
+on("PUT", "/api/admin/sponsor-settings", superOnly(async (c) => {
+  const d = await c.body();
+  const list = String(d.notify_email ?? "").split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (!list.length) return json({ error: "Enter at least one email address" }, 400);
+  const bad = list.find((e) => !EMAIL_RE.test(e));
+  if (bad) return json({ error: `Not a valid email: ${bad}` }, 400);
+  if (list.length > 10) return json({ error: "Up to 10 email addresses" }, 400);
+  await setSetting("sponsor_notify_email", list.join(", "));
+  return json({ ok: true, notify_email: list.join(", ") });
 }));

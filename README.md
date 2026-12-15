@@ -42,6 +42,7 @@ npm run build && npm start
 | Entry pass with QR | `/ticket/<token>` | `ticket.html` + `ticket.js` |
 | My Events (`/my-tickets` redirects here) | `/my-events` | `my-tickets.html` |
 | Live leaderboard | `/leaderboard` | `leaderboard.html` + `leaderboard.js` |
+| Sponsorship enquiries (form + contact person; enquiries in `/admin` → Sponsors) | `/sponsors` | new |
 | Organiser portal | `/admin` | `admin.html` + `admin.js` |
 
 Every page also runs `common.js` (`src/legacy/common.ts`) and `motion.js` (`src/legacy/Motion.tsx`).

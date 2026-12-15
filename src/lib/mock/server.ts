@@ -38,7 +38,10 @@ interface DB {
   paragraphs: ParagraphRow[];
   settings: Record<string, string>;
   music: Track[];
+  sponsors?: SponsorRow[];
 }
+interface SponsorRow { id: number; name: string; email: string; phone: string; company: string; sponsor_type: string; message: string;
+  status: string; note: string | null; notify_status: string; created_at: string; updated_at: string | null }
 
 interface Session { admin?: boolean; role?: "super" | "dept"; rep?: { college_id: number; role: "CL" | "ACL" } }
 
@@ -388,6 +391,59 @@ on("GET", "/api/leaderboard", ({ db, query }) => {
   return { events: boards, overall, me };
 });
 on("GET", "/api/countdown", ({ db }) => countdownState(db));
+
+// sponsorship enquiries (/sponsors and the admin Sponsors tab); no email is sent in the preview
+const SP_TYPES: Record<string, string> = { monetary: "Monetary", barter: "Barter", dual: "Dual" };
+const SP_STATUSES: Record<string, string> = { new: "New", contacted: "Contacted", closed: "Closed" };
+on("POST", "/api/sponsors", ({ db, body }) => {
+  const t = (k: string, n = 160) => String(body[k] ?? "").trim().slice(0, n);
+  if (t("website")) return { ok: true };
+  const type = t("sponsor_type", 20).toLowerCase();
+  if (t("name").length < 2) fail(400, "Enter your full name");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t("email"))) fail(400, "Enter a valid email address");
+  if (t("phone", 20).replace(/\D/g, "").length < 10) fail(400, "Enter a valid 10-digit phone number");
+  if (!t("company")) fail(400, "Enter your company name");
+  if (!SP_TYPES[type]) fail(400, "Choose the type of sponsorship");
+  if (t("message", 3000).length < 5) fail(400, "Write a short message about your sponsorship");
+  (db.sponsors ||= []).push({ id: nextId(db, "sponsors"), name: t("name", 120), email: t("email").toLowerCase(), phone: t("phone", 20),
+    company: t("company"), sponsor_type: type, message: t("message", 3000), status: "new", note: null,
+    notify_status: "not sent: preview", created_at: nowIso(), updated_at: null });
+  save();
+  return { ok: true, message: "Thank you! Your enquiry has been sent. Our sponsorship team will get in touch with you soon." };
+});
+on("GET", "/api/admin/sponsors", ({ db, query }) => {
+  const all = db.sponsors || [], type = query.get("type") || "", status = query.get("status") || "", qs = (query.get("q") || "").toLowerCase();
+  const rows = all.filter((r) => (!type || r.sponsor_type === type) && (!status || r.status === status)
+    && (!qs || [r.name, r.email, r.company, r.phone].some((v) => v.toLowerCase().includes(qs)))).slice().reverse();
+  const counts: Record<string, number> = {};
+  all.forEach((r) => { counts[r.status] = (counts[r.status] || 0) + 1; });
+  return { enquiries: rows.map((r) => ({ ...r, type_label: SP_TYPES[r.sponsor_type], status_label: SP_STATUSES[r.status] })),
+    counts, types: SP_TYPES, statuses: SP_STATUSES };
+}, "super");
+on("PUT", "/api/admin/sponsors/:id", ({ db, body, params }) => {
+  const r = (db.sponsors || []).find((x) => x.id === Number(params[0]));
+  if (!r) fail(404, "Enquiry not found");
+  if (body.status !== undefined) { if (!SP_STATUSES[String(body.status)]) fail(400, "Unknown status"); r!.status = String(body.status); }
+  if (body.note !== undefined) r!.note = String(body.note ?? "").trim().slice(0, 2000) || null;
+  r!.updated_at = nowIso(); save();
+  return { ok: true };
+}, "super");
+on("DELETE", "/api/admin/sponsors/:id", ({ db, params }) => {
+  const before = (db.sponsors || []).length;
+  db.sponsors = (db.sponsors || []).filter((x) => x.id !== Number(params[0]));
+  if (db.sponsors.length === before) fail(404, "Enquiry not found");
+  save(); return { ok: true };
+}, "super");
+on("GET", "/api/admin/sponsor-settings", ({ db }) => ({
+  notify_email: db.settings.sponsor_notify_email || "tech@atlasuniversity.edu.in", sendgrid: false, can_edit: true }), "super");
+on("PUT", "/api/admin/sponsor-settings", ({ db, body }) => {
+  const list = String(body.notify_email ?? "").split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (!list.length) fail(400, "Enter at least one email address");
+  const bad = list.find((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
+  if (bad) fail(400, `Not a valid email: ${bad}`);
+  db.settings.sponsor_notify_email = list.join(", "); save();
+  return { ok: true, notify_email: db.settings.sponsor_notify_email };
+}, "super");
 on("GET", "/api/content", ({ db }) => {
   const out: Record<string, { id: number; body: string }[]> = Object.fromEntries(SECTIONS.map(([k]) => [k, []]));
   [...db.paragraphs].sort((a, b) => a.position - b.position || a.id - b.id).forEach((p) => (out[p.section] ||= []).push({ id: p.id, body: p.body }));

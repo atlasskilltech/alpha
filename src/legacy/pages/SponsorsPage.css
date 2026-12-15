@@ -1,0 +1,30 @@
+/* /sponsors: sponsorship enquiries, in the site's own look (cards, cyan/blue accents, display font) */
+.sp-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:22px;align-items:start}
+.sp-side{display:flex;flex-direction:column;gap:22px}
+.sp-chip{display:inline-block;padding:7px 14px;border:1px solid rgba(56,225,255,.55);border-radius:999px;font-size:.72rem;
+  letter-spacing:.24em;text-transform:uppercase;color:var(--cyan);font-weight:700;box-shadow:0 0 18px rgba(56,225,255,.15)}
+.sp-intro h3{margin-top:18px;font-size:clamp(1.6rem,3vw,2.1rem)}
+.sp-intro p{margin-top:8px;line-height:1.6}
+.sp-types{list-style:none;margin:20px 0 0;padding:0;display:grid;gap:10px}
+.sp-types li{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.03)}
+.sp-types b{font-family:var(--display);font-size:1.25rem;letter-spacing:.04em;color:var(--cyan)}
+.sp-types span{font-size:.88rem;color:var(--muted)}
+.sp-person{display:flex;align-items:center;gap:14px;margin:14px 0 18px}
+.sp-avatar{flex:0 0 56px;height:56px;border-radius:50%;display:grid;place-items:center;font-family:var(--display);font-size:1.3rem;color:#fff;
+  background:linear-gradient(140deg,#2f7bff,#38e1ff);box-shadow:0 0 22px rgba(56,225,255,.35)}
+.sp-person h3{margin:0;font-size:1.45rem}
+.sp-role{margin:2px 0 0;font-size:.82rem;letter-spacing:.06em;text-transform:uppercase;color:var(--cyan);font-weight:600}
+.sp-call{display:inline-flex;align-items:center;gap:8px;font-size:1.05rem;letter-spacing:.04em}
+.sp-form-card textarea{resize:vertical;min-height:140px}
+.sp-send{width:100%;justify-content:center;margin-top:6px;padding:15px 20px;letter-spacing:.18em;text-transform:uppercase;font-weight:800}
+.sp-send:disabled{opacity:.6;cursor:wait}
+.sp-hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.sp-done{text-align:center;padding:30px 10px}
+.sp-done[hidden]{display:none}
+.sp-tick{width:72px;height:72px;margin:0 auto 14px;border-radius:50%;display:grid;place-items:center;font-size:2rem;color:#fff;
+  background:linear-gradient(140deg,#2f7bff,#38e1ff);box-shadow:0 0 30px rgba(56,225,255,.45)}
+.sp-done h3{font-size:1.8rem}
+.sp-done p{margin:8px auto 20px;max-width:420px}
+.links a[aria-current="page"]{color:var(--cyan)}
+@media (max-width:900px){.sp-grid{grid-template-columns:1fr}}
+@media (max-width:640px){.sp-page .panel{padding:22px}}
