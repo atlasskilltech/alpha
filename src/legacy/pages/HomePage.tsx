@@ -61,7 +61,6 @@ export default function HomePage() {
           <a href="/" className="logo">ALPHA <b>·</b> <small>SPORTS FEST</small></a>
           <nav className="links" id="links">
             <a href="#events">Events</a>
-            <a href="#clmeet">CL Meet</a>
             <a href="#legacy">Legacy</a>
             <a href="/leaderboard">Leaderboard</a>
             <a href="/register">How to register</a>
@@ -137,35 +136,12 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section id="clmeet">
-        <div className="wrap">
-          <span className="eyebrow">Pre-Fest</span>
-          <div className="card clm" style={{ marginTop: 14 }}>
-            <div className="clm-body">
-              <h2>CL Meet</h2>
-              <div className="cms" data-cms="clmeet" />
-              <div className="clm-roles">
-                <div className="role tilt-box"><b>1 CL</b><span>One CL per college</span></div>
-                <div className="role tilt-box"><b>1 ACL</b><span>One ACL per college</span></div>
-              </div>
-              <div id="clmBtnWrap"><span className="pill soon">Coming Soon</span></div>
-            </div>
-            <div className="clm-art" aria-hidden="true"><span className="pulse" /><span className="pulse" /><span className="ring r1" /><span className="ring r2" /><span className="ring r3" /></div>
-          </div>
-        </div>
-      </section>
-
       <section id="legacy">
         <div className="wrap">
           <span className="eyebrow">Legacy</span>
           <h2 style={{ marginTop: 12 }}>Last year&apos;s ALPHA</h2>
           <div className="cms" data-cms="legacy" />
           <div className="legacy-grid" id="gallery" />
-          <div className="legacy-stats">
-            <div className="card stat"><b>Squads</b><span>Teams from across campuses</span></div>
-            <div className="card stat"><b>Crowds</b><span>Packed stands and loud support</span></div>
-            <div className="card stat"><b>Carnival</b><span>Games and the ALPHA booth</span></div>
-          </div>
         </div>
 
         <div className="wrap">

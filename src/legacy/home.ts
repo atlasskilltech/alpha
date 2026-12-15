@@ -1,5 +1,5 @@
 /** Port of static/home.js: event names strip + orbit, registration status, gallery, lightbox, hero video. */
-import { api, esc, statusPill, Scope } from "./common";
+import { api, esc, Scope } from "./common";
 import type { ShelfEvent } from "./shelf";
 import { media } from "@/lib/media";
 
@@ -32,10 +32,6 @@ export function initHome(scope: Scope, renderShelf: (list: ShelfEvent[]) => void
       const anyOpen = all.some((e) => e.reg_status === "open");
       document.getElementById("regDot")!.className = anyOpen ? "dot" : "dot soon";
       document.getElementById("regText")!.textContent = anyOpen ? "Registration is open" : "Coming soon";
-      const cl = all.find((e) => e.slug === "cl-meet");
-      if (cl) document.getElementById("clmBtnWrap")!.innerHTML = cl.reg_status === "open"
-        ? '<a href="/rep" class="btn btn-primary">Register via CL / ACL</a>'
-        : statusPill(cl);
     } catch {
       const eb = document.getElementById("eventsBox");
       if (eb && alive) eb.innerHTML = `<div class="card" style="padding:30px">Could not load events. Please refresh.</div>`;
