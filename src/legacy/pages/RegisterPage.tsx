@@ -1,19 +1,14 @@
 "use client";
 import { initCommon } from "../common";
 import { useLegacy } from "../useLegacy";
+import { SiteFooter, SiteHeader } from "./SiteChrome";
 
 /** /register: same markup as the original static/register.html. */
 export default function RegisterPage() {
   useLegacy((scope) => { initCommon(scope); });
   return (
     <>
-      <header className="nav">
-        <div className="wrap">
-          <a href="/" className="logo">ALPHA <b>·</b> <small>SPORTS FEST</small></a>
-          <nav className="links"><a href="/">Home</a><a href="/leaderboard">Leaderboard</a><a href="/my-events">My Events</a><a href="/sponsors">Sponsors</a><a href="/rep" data-rep-nav="" className="btn btn-primary btn-sm">CL / ACL login</a></nav>
-          <button className="burger" aria-label="Menu">☰</button>
-        </div>
-      </header>
+      <SiteHeader page="register" />
       <main className="page"><div className="wrap">
         <div className="page-head"><span className="eyebrow">How registration works</span><h1>Register through your college</h1>
         </div>
@@ -27,7 +22,7 @@ export default function RegisterPage() {
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}><a className="btn btn-primary" href="/rep">CL / ACL login</a><a className="btn btn-ghost" href="/my-events">Find my ticket</a></div>
         </div>
       </div></main>
-      <footer><div className="wrap"><span>ALPHA · Rule the Game</span><a href="/">Back to home</a></div></footer>
+      <SiteFooter />
     </>
   );
 }

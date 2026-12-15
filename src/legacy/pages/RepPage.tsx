@@ -2,19 +2,14 @@
 import { initCommon } from "../common";
 import { initRep } from "../rep";
 import { useLegacy } from "../useLegacy";
+import { SiteFooter, SiteHeader } from "./SiteChrome";
 
 /** /rep: CL / ACL portal, same markup as the original static/rep.html. */
 export default function RepPage() {
   useLegacy((scope) => { initCommon(scope); initRep(scope); });
   return (
     <>
-      <header className="nav">
-        <div className="wrap">
-          <a href="/" className="logo">ALPHA <b>·</b> <small id="headerSub">CL / ACL PORTAL</small></a>
-          <nav className="links"><a href="/">Home</a><a href="/leaderboard">Leaderboard</a><a href="/my-events">My Events</a><a href="/sponsors">Sponsors</a></nav>
-          <button className="burger" aria-label="Menu">☰</button>
-        </div>
-      </header>
+      <SiteHeader page="rep" sub="CL / ACL PORTAL" subId="headerSub" />
 
       <main className="page"><div className="wrap">
 
@@ -90,7 +85,7 @@ export default function RepPage() {
 
       </div></main>
 
-      <footer><div className="wrap"><span>ALPHA · Rule the Game</span><a href="/">Back to home</a></div></footer>
+      <SiteFooter />
     </>
   );
 }

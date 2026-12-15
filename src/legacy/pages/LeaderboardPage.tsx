@@ -2,19 +2,14 @@
 import { initCommon } from "../common";
 import { initLeaderboard } from "../leaderboard";
 import { useLegacy } from "../useLegacy";
+import { SiteFooter, SiteHeader } from "./SiteChrome";
 
 /** /leaderboard: same markup as the original static/leaderboard.html. */
 export default function LeaderboardPage() {
   useLegacy((scope) => { initCommon(scope); initLeaderboard(scope); });
   return (
     <>
-      <header className="nav">
-        <div className="wrap">
-          <a href="/" className="logo">ALPHA <b>·</b> <small>SPORTS FEST</small></a>
-          <nav className="links"><a href="/">Home</a><a href="/leaderboard">Leaderboard</a><a href="/my-events">My Events</a><a href="/sponsors">Sponsors</a><a href="/register" className="btn btn-primary btn-sm">Register</a></nav>
-          <button className="burger" aria-label="Menu">☰</button>
-        </div>
-      </header>
+      <SiteHeader page="leaderboard" />
       <main className="page"><div className="wrap">
         <div className="page-head">
           <span className="eyebrow">Live scores</span>
@@ -34,7 +29,7 @@ export default function LeaderboardPage() {
         </div>
         <div className="card tbl-wrap" id="board"><div style={{ padding: 30 }}>Loading standings…</div></div>
       </div></main>
-      <footer><div className="wrap"><span>ALPHA · Rule the Game</span><a href="/leaderboard">Live leaderboard</a></div></footer>
+      <SiteFooter />
     </>
   );
 }

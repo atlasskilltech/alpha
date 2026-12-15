@@ -2,6 +2,7 @@
 import { initCommon } from "../common";
 import { initSponsors } from "../sponsors";
 import { useLegacy } from "../useLegacy";
+import { SiteFooter, SiteHeader } from "./SiteChrome";
 import "./SponsorsPage.css";
 
 /** /sponsors: sponsorship enquiry form, saved for the admin Sponsors tab. */
@@ -9,13 +10,7 @@ export default function SponsorsPage() {
   useLegacy((scope) => { initCommon(scope); initSponsors(scope); });
   return (
     <>
-      <header className="nav">
-        <div className="wrap">
-          <a href="/" className="logo">ALPHA <b>·</b> <small>SPORTS FEST</small></a>
-          <nav className="links"><a href="/">Home</a><a href="/leaderboard">Leaderboard</a><a href="/my-events">My Events</a><a href="/sponsors" aria-current="page">Sponsors</a><a href="/rep" data-rep-nav="" className="btn btn-primary btn-sm">CL / ACL login</a></nav>
-          <button className="burger" aria-label="Menu">☰</button>
-        </div>
-      </header>
+      <SiteHeader page="sponsors" />
       <main className="page sp-page"><div className="wrap">
         <div className="page-head"><span className="eyebrow">Sponsorships</span><h1>Partner with ALPHA</h1></div>
 
@@ -83,7 +78,7 @@ export default function SponsorsPage() {
           </div>
         </div>
       </div></main>
-      <footer><div className="wrap"><span>ALPHA · Rule the Game</span><a href="/">Back to home</a></div></footer>
+      <SiteFooter />
     </>
   );
 }

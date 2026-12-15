@@ -1,5 +1,6 @@
 "use client";
 import { useLegacy } from "../useLegacy";
+import { SiteFooter, SiteHeader } from "./SiteChrome";
 import { initCommon } from "../common";
 import { initIntroVideo } from "../introVideo";
 import { initHeroTitle } from "../heroTitle";
@@ -56,21 +57,7 @@ export default function HomePage() {
           <button className="i-enter btn btn-primary" type="button">ENTER THE ARENA</button>
         </div>
       </div>
-      <header className="nav">
-        <div className="wrap">
-          <a href="/" className="logo">ALPHA <b>·</b> <small>SPORTS FEST</small></a>
-          <nav className="links" id="links">
-            <a href="#events">Events</a>
-            <a href="#legacy">Legacy</a>
-            <a href="/leaderboard">Leaderboard</a>
-            <a href="/register">How to register</a>
-            <a href="/my-events">My Events</a>
-            <a href="/sponsors">Sponsors</a>
-            <a href="/rep" data-rep-nav="" className="btn btn-primary btn-sm">CL / ACL login</a>
-          </nav>
-          <button className="burger" aria-label="Menu">☰</button>
-        </div>
-      </header>
+      <SiteHeader page="home" />
 
       <section className="hero" id="top">
         {/* starts at 18s (#t=18) and always loops back to 18s (home.ts) */}
@@ -168,12 +155,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <footer>
-        <div className="wrap">
-          <div><b style={{ fontFamily: "var(--display)", color: "#fff", fontSize: "1.4rem", letterSpacing: ".06em" }}>ALPHA</b> · Rule the Game</div>
-          <div>Need help? <a href="/my-events">Find your tickets</a> · <a href="/leaderboard">Leaderboard</a></div>
-        </div>
-      </footer>
+      <SiteFooter />
 
       <canvas className="fx-canvas" aria-hidden="true" />
       <div className="cursor-glow" aria-hidden="true" />

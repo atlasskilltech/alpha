@@ -2,19 +2,14 @@
 import { initCommon } from "../common";
 import { initMyEvents } from "../myEvents";
 import { useLegacy } from "../useLegacy";
+import { SiteFooter, SiteHeader } from "./SiteChrome";
 
 /** /my-events: same markup as the original static/my-tickets.html. */
 export default function MyEventsPage() {
   useLegacy((scope) => { initCommon(scope); initMyEvents(scope); });
   return (
     <>
-      <header className="nav">
-        <div className="wrap">
-          <a href="/" className="logo">ALPHA <b>·</b> <small>SPORTS FEST</small></a>
-          <nav className="links"><a href="/">Home</a><a href="/leaderboard">Leaderboard</a><a href="/my-events">My Events</a><a href="/sponsors">Sponsors</a><a href="/rep">CL / ACL</a></nav>
-          <button className="burger" aria-label="Menu">☰</button>
-        </div>
-      </header>
+      <SiteHeader page="my-events" />
       <main className="page"><div className="wrap">
 
         {/* CL / ACL: their college's events, shown straight away after login */}
@@ -37,7 +32,7 @@ export default function MyEventsPage() {
           <div id="results" style={{ marginTop: 18 }}></div>
         </div>
       </div></main>
-      <footer><div className="wrap"><span>ALPHA · Rule the Game</span><a href="/">Back to home</a></div></footer>
+      <SiteFooter />
     </>
   );
 }

@@ -65,6 +65,7 @@ select option{background:#0a0f1c}
 .links{display:flex;gap:26px;align-items:center}
 .links a{font-size:.9rem;color:var(--muted);font-weight:500;transition:color .2s}
 .links a:hover{color:#fff}
+.links a[aria-current="page"]:not(.btn){color:var(--cyan)}
 .links a.btn-primary{color:#031022}
 .links a.btn-primary:hover{color:#031022}
 .burger{display:none;background:none;border:1px solid var(--line);color:#fff;width:44px;height:44px;border-radius:12px;font-size:1.2rem;cursor:pointer}

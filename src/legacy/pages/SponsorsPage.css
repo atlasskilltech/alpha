@@ -25,6 +25,5 @@
   background:linear-gradient(140deg,#2f7bff,#38e1ff);box-shadow:0 0 30px rgba(56,225,255,.45)}
 .sp-done h3{font-size:1.8rem}
 .sp-done p{margin:8px auto 20px;max-width:420px}
-.links a[aria-current="page"]{color:var(--cyan)}
 @media (max-width:900px){.sp-grid{grid-template-columns:1fr}}
 @media (max-width:640px){.sp-page .panel{padding:22px}}

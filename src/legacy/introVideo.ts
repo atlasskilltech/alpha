@@ -15,6 +15,15 @@ export function initIntroVideo(scope: Scope) {
   if (!intro) return;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduce) { intro.style.display = "none"; return; } // the intro shows on every visit to the first page
+  // Events / Legacy in another page's menu open "/#events": go straight to that section, no intro
+  const target = /^#[\w-]+$/.test(location.hash) ? document.getElementById(location.hash.slice(1)) : null;
+  if (target) {
+    intro.style.display = "none";
+    // the events load after the page, which moves the section: scroll to it again once they are in
+    scope.timeout(() => target.scrollIntoView(), 50);
+    scope.timeout(() => target.scrollIntoView(), 900);
+    return;
+  }
   document.body.classList.add("intro-on");
   scope.add(() => document.body.classList.remove("intro-on"));
 
