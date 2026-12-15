@@ -59,18 +59,24 @@ export function initHome(scope: Scope, renderShelf: (list: ShelfEvent[]) => void
     scope.add(() => document.querySelectorAll(".lightbox").forEach((l) => l.remove()));
   }
 
-  // Hero video: pause when off-screen to avoid wasting battery and CPU
-  const v = document.getElementById("heroVideo") as HTMLVideoElement | null;
-  if (v) {
+  // Hero videos (the background and the one inside the ALPHA letters): they start at 18s and always loop
+  // back to 18s, and pause when off-screen to avoid wasting battery and CPU
+  const HERO_START = 18;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const heroVideos = [document.getElementById("heroVideo"), document.querySelector(".ht-video")]
+    .filter((x): x is HTMLVideoElement => x instanceof HTMLVideoElement);
+  for (const v of heroVideos) {
     v.muted = true;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) v.pause();
-    else {
-      const io = new IntersectionObserver(([en]) => { if (en.isIntersecting) v.play().catch(() => {}); else v.pause(); }, { threshold: 0.15 });
-      io.observe(v);
-      scope.add(() => io.disconnect());
-      scope.on(document, "visibilitychange", () => (document.hidden ? v.pause() : v.play().catch(() => {})));
-    }
+    const toStart = () => { if (v.duration > HERO_START) v.currentTime = HERO_START; };
+    if (v.readyState >= 1) { if (v.currentTime < HERO_START - 0.5) toStart(); }
+    else scope.on(v, "loadedmetadata", () => { if (v.currentTime < HERO_START - 0.5) toStart(); }, { once: true });
+    scope.on(v, "timeupdate", () => { if (v.duration && v.currentTime >= v.duration - 0.3) toStart(); });
+    scope.on(v, "ended", () => { toStart(); if (!reduce) v.play().catch(() => {}); });
+    if (reduce) { v.pause(); continue; }
+    const io = new IntersectionObserver(([en]) => { if (en.isIntersecting) v.play().catch(() => {}); else v.pause(); }, { threshold: 0.15 });
+    io.observe(v);
+    scope.add(() => io.disconnect());
+    scope.on(document, "visibilitychange", () => (document.hidden ? v.pause() : v.play().catch(() => {})));
   }
 
   loadEvents();

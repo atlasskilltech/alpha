@@ -2,7 +2,9 @@
 import { useLegacy } from "../useLegacy";
 import { initCommon } from "../common";
 import { initIntroVideo } from "../introVideo";
+import { initHeroTitle } from "../heroTitle";
 import "./HomeIntroVideo.css";
+import "./HomeHeroTitle.css";
 import { initCursor } from "../cursor";
 import { initShelf } from "../shelf";
 import { initHome } from "../home";
@@ -28,6 +30,7 @@ export default function HomePage() {
     initCursor(scope);
     const renderShelf = initShelf(scope);
     initHome(scope, renderShelf);
+    initHeroTitle(scope);
     initFx(scope);
     initFx2(scope);
     initCountdown(scope);
@@ -70,13 +73,29 @@ export default function HomePage() {
       </header>
 
       <section className="hero" id="top">
-        <video id="heroVideo" autoPlay muted loop playsInline preload="auto" poster={media("hero-poster.jpg")} aria-hidden="true">
-          <source src={media("hero-desktop.mp4")} type="video/mp4" media="(min-width: 769px)" />
-          <source src={media("hero-mobile.mp4")} type="video/mp4" />
+        {/* starts at 18s (#t=18) and always loops back to 18s (home.ts) */}
+        <video id="heroVideo" autoPlay muted playsInline preload="auto" poster={media("hero-poster.jpg")} aria-hidden="true">
+          <source src={media("hero-desktop.mp4") + "#t=18"} type="video/mp4" media="(min-width: 769px)" />
+          <source src={media("hero-mobile.mp4") + "#t=18"} type="video/mp4" />
         </video>
         <div className="wrap">
           <div className="hero-chip"><span className="dot" id="regDot" /><span id="regText">Checking registration status…</span></div>
-          <h1 className="hero-title">Al<span>pha</span></h1>
+          {/* ALPHA with the hero video playing inside its letters (heroTitle.ts, HomeHeroTitle.css) */}
+          <h1 className="hero-title hero-title-video" aria-label="Alpha">
+            <b className="ht" aria-hidden="true">
+              <b className="ht-fill">
+                <video className="ht-video" autoPlay muted playsInline preload="auto" tabIndex={-1}>
+                  <source src={media("hero-desktop.mp4") + "#t=18"} type="video/mp4" media="(min-width: 769px)" />
+                  <source src={media("hero-mobile.mp4") + "#t=18"} type="video/mp4" />
+                </video>
+                <i className="ht-tint" />
+              </b>
+              <b className="ht-text">ALPHA<i className="ht-base" /></b>
+              <svg className="ht-svg" width="0" height="0" focusable="false">
+                <defs><clipPath id="htClip"><text className="ht-clip-text">ALPHA</text></clipPath></defs>
+              </svg>
+            </b>
+          </h1>
           <div className="hero-slogan">RULE THE GAME</div>
           <div className="cms" data-cms="hero" />
           <div className="hero-ctas">
