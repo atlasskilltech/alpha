@@ -1,0 +1,40 @@
+/* =====================================================================
+   TRIAL HOME PAGE (/trailpage): the opening screen plays the ALPHA intro video.
+   The video is 1920x802 (2.394 : 1). It is sized so it always fills the screen on wide screens, and on
+   tall (phone) screens it is shown large enough for the logo to fill most of the width, with its top and
+   bottom edges faded into a blurred copy of its own background, so no edge of the video can be seen.
+   ===================================================================== */
+.intro.intro-video{
+  --iv-ratio:2.394;
+  /* cover the screen, but never wider than needed to keep the logo (a third of the video) on screen */
+  --iv-w:min(max(100vw, calc(100vh * var(--iv-ratio))), 265vw);
+  --iv-h:calc(var(--iv-w) / var(--iv-ratio));
+  background:#121016;
+}
+@supports (height:100dvh){
+  .intro.intro-video{--iv-w:min(max(100vw, calc(100dvh * var(--iv-ratio))), 265vw)}
+}
+.intro-video .iv-bg{display:none}
+.intro-video .iv-video{
+  position:absolute;left:50%;top:50%;width:var(--iv-w);height:var(--iv-h);
+  transform:translate(-50%,-50%);object-fit:cover;background:transparent;
+  pointer-events:none;user-select:none;outline:none;border:0
+}
+/* phones and other tall screens: above and below the video, its own background continues as a mirror image
+   (intro-alpha-bg-tall.jpg = the first frame flipped, as is, flipped), at exactly the video's size and place,
+   so the joins cannot be seen */
+@media (max-aspect-ratio:1/1){
+  .intro-video .iv-bg{
+    display:block;position:absolute;left:50%;top:50%;width:var(--iv-w);height:calc(var(--iv-h) * 3);
+    transform:translate(-50%,-50%);background:center/100% 100% no-repeat;pointer-events:none
+  }
+  .intro-video .iv-video{
+    -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 8%,#000 92%,transparent 100%);
+    mask-image:linear-gradient(to bottom,transparent 0,#000 8%,#000 92%,transparent 100%)
+  }
+  /* the Enter button sits just under the video */
+  .intro-video .i-foot{bottom:max(4vh, calc(50% - var(--iv-h) / 2 - 64px))}
+}
+.intro-video .i-foot .i-enter{transform:translateY(10px)}
+.intro-video.ready .i-foot .i-enter{transform:none}
+.intro-video.ready .i-foot .i-enter:hover{transform:translateY(-3px) scale(1.03)}
