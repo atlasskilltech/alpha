@@ -127,6 +127,19 @@ const SCHEMA = [
     ip VARCHAR(64) DEFAULT '', created_at VARCHAR(32) NOT NULL, updated_at VARCHAR(32) NULL,
     INDEX (status), INDEX (created_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  // PRNC: one per college. Registers on /prnc, gets its PRNC Code only after registering, logs in with email + code.
+  `CREATE TABLE IF NOT EXISTS alpha_prnc (
+    id INT AUTO_INCREMENT PRIMARY KEY, college_id INT NOT NULL UNIQUE, code VARCHAR(30) NOT NULL UNIQUE,
+    name VARCHAR(255) NOT NULL, email VARCHAR(190) NOT NULL UNIQUE, phone VARCHAR(40) NOT NULL, city VARCHAR(120) DEFAULT '',
+    active TINYINT NOT NULL DEFAULT 1, code_mail VARCHAR(255) DEFAULT '', submitted_at VARCHAR(32) NULL,
+    created_at VARCHAR(32) NOT NULL, updated_at VARCHAR(32) NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  // Entries a PRNC has filled in but not submitted yet (the review list). Final submit turns them into registrations.
+  `CREATE TABLE IF NOT EXISTS alpha_prnc_drafts (
+    id INT AUTO_INCREMENT PRIMARY KEY, prnc_id INT NOT NULL, event_id INT NOT NULL, data MEDIUMTEXT NOT NULL,
+    created_at VARCHAR(32) NOT NULL, updated_at VARCHAR(32) NULL,
+    INDEX (prnc_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS alpha_admin_users (
     id INT AUTO_INCREMENT PRIMARY KEY, email VARCHAR(190) NOT NULL UNIQUE, name VARCHAR(255) DEFAULT '',
     role VARCHAR(10) NOT NULL DEFAULT 'super', active TINYINT NOT NULL DEFAULT 1,

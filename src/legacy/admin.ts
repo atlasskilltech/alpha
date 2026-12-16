@@ -224,7 +224,7 @@ export function initAdmin(scope: Scope) {
     if (name !== "scan") stopCam();
     const loaders: Record<string, () => unknown> = {
       dash: loadDash, regs: loadRegs, score: loadScore, scan: loadScan, colleges: () => { loadColleges(); loadManualOptions(); },
-      msgs: loadMsgs, events: loadEventsAdmin, sheet: loadSheet, music: loadMusic, countdown: loadCountdown, content: loadContentAdmin, access: loadAccess, records: loadRecords, sponsors: loadSponsors,
+      msgs: loadMsgs, events: loadEventsAdmin, sheet: loadSheet, music: loadMusic, countdown: loadCountdown, content: loadContentAdmin, access: loadAccess, records: loadRecords, sponsors: loadSponsors, prnc: loadPrnc,
     };
     (loaders[name] || (() => {}))();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -561,23 +561,21 @@ export function initAdmin(scope: Scope) {
     const n = await api("/api/admin/notify");
     if (!alive) return;
     $<HTMLInputElement>("#chEmail").checked = n.channels.includes("email");
-    $<HTMLInputElement>("#chWa").checked = n.channels.includes("whatsapp");
-    $("#notifyStatus").innerHTML = `Email: <b style="color:${n.email_configured ? "var(--ok)" : "var(--warn)"}">${n.email_configured ? "configured" : "not configured yet"}</b> ·
-      WhatsApp: <b style="color:${n.whatsapp_configured ? "var(--ok)" : "var(--warn)"}">${n.whatsapp_configured ? "configured" : "not configured yet"}</b><br>
+    $("#notifyStatus").innerHTML = `Email: <b style="color:${n.email_configured ? "var(--ok)" : "var(--warn)"}">${n.sendgrid ? "SendGrid configured" : n.email_configured ? "configured (SMTP)" : "not configured yet"}</b><br>
       Ticket links use: <span class="ref" style="font-size:.8rem">${esc(n.public_base)}</span>`;
     const rows: any[] = await api("/api/admin/outbox");
     if (!alive) return;
     $("#outRows").innerHTML = rows.map((o) => `<tr>
       <td class="muted" style="font-size:.8rem">${esc(o.created_at)}</td>
       <td>${esc(o.name || "—")}</td><td><span class="ref" style="font-size:.78rem">${esc(o.ref || "")}</span></td>
-      <td>${o.channel === "whatsapp" ? "WhatsApp" : "Email"}</td><td>${esc(o.to_addr)}</td>
+      <td>${o.channel === "whatsapp" ? "WhatsApp (old)" : "Email"}</td><td>${esc(o.to_addr)}</td>
       <td style="font-size:.8rem;color:${o.status === "sent" ? "var(--ok)" : o.status.startsWith("failed") ? "var(--bad)" : "var(--warn)"}">${esc(o.status)}</td></tr>`).join("")
-      || `<tr><td colspan="6" class="muted" style="padding:24px">No messages yet. They appear here when a CL or ACL registers someone.</td></tr>`;
+      || `<tr><td colspan="6" class="muted" style="padding:24px">No messages yet. They appear here when a CL / ACL or PRNC registers someone.</td></tr>`;
   }
   scope.on($("#chSave"), "click", async () => {
-    const channels = [$<HTMLInputElement>("#chEmail").checked && "email", $<HTMLInputElement>("#chWa").checked && "whatsapp"].filter(Boolean);
+    const channels = [$<HTMLInputElement>("#chEmail").checked && "email"].filter(Boolean);
     await api("/api/admin/notify", { body: { channels } });
-    toast("Channels saved"); loadMsgs();
+    toast("Saved"); loadMsgs();
   });
 
   // ---------- events & registration window
@@ -707,6 +705,76 @@ export function initAdmin(scope: Scope) {
         enabled: $<HTMLInputElement>("#cdEnabled").checked, label: $<HTMLInputElement>("#cdLabel").value.trim(), target: $<HTMLInputElement>("#cdTarget").value } });
       toast("Countdown saved"); loadCountdown();
     } catch (err: any) { toast(err.message, "err"); }
+  });
+
+  // ---------- PRNC (from /prnc)
+  let PRNC: any[] = [], PR_EDIT = false;
+  async function loadPrnc() {
+    const d = await api("/api/admin/prnc");
+    if (!alive) return;
+    PRNC = d.prnc; PR_EDIT = d.can_edit;
+    const sum = (k: string) => PRNC.reduce((n, r) => n + (r[k] || 0), 0);
+    $("#prStats").innerHTML = ([["Colleges (PRNC)", PRNC.length], ["Events entered", sum("events")], ["Participants", sum("participants")], ["Entries in review", sum("drafts")]] as [string, number][])
+      .map(([l, v]) => `<div class="card stat"><b>${v}</b><span>${l}</span></div>`).join("");
+    $("#prMailState").innerHTML = d.sendgrid ? "" : '<b style="color:var(--bad)">SENDGRID_API_KEY is not set on the server, so codes are not emailed.</b>';
+    paintPrnc();
+  }
+  function paintPrnc() {
+    const qs = $<HTMLInputElement>("#prQ").value.trim().toLowerCase();
+    const rows = PRNC.filter((r) => !qs || [r.college, r.city, r.name, r.email, r.phone, r.code].join(" ").toLowerCase().includes(qs));
+    const ed = (r: any, k: string, w = 150) => PR_EDIT
+      ? `<input data-pr-edit="${r.id}" data-k="${k}" value="${esc(r[k] || "")}" style="min-width:${w}px;font-size:.85rem;padding:6px 8px">`
+      : esc(r[k] || "");
+    $("#prRows").innerHTML = rows.map((r) => `<tr>
+      <td><b>${esc(r.college)}</b><div class="muted" style="font-size:.8rem">${PR_EDIT ? "" : esc(r.city || "")}</div>${PR_EDIT ? ed(r, "city", 120) : ""}</td>
+      <td style="font-size:.86rem;line-height:1.9">${ed(r, "name")}<br>${ed(r, "email", 200)}<br>${ed(r, "phone", 120)}</td>
+      <td><span class="ref" style="font-size:.8rem;white-space:nowrap">${esc(r.code)}</span><div class="muted" style="font-size:.72rem;margin-top:6px">${esc(r.code_mail || "")}</div></td>
+      <td>${r.events}</td><td><b>${r.participants}</b><div class="muted" style="font-size:.75rem">${r.registrations} entr${r.registrations === 1 ? "y" : "ies"}</div></td><td>${r.drafts}</td>
+      <td style="font-size:.8rem;white-space:nowrap">${esc(r.submitted_at || "—")}</td>
+      <td>${PR_EDIT ? `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-pr-active="${r.id}" ${r.active ? "checked" : ""} style="width:auto"> On</label>` : (r.active ? "On" : "Off")}</td>
+      <td style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-pr-code="${r.id}">Email code</button>
+        <a class="btn btn-ghost btn-sm" href="#" data-pr-regs="${r.college_id}">Registrations</a></td></tr>`).join("")
+      || `<tr><td colspan="9" class="muted" style="padding:24px">No PRNC registered yet.</td></tr>`;
+  }
+  scope.on($("#prQ"), "input", paintPrnc);
+  scope.on($("#prRows"), "change", async (e: Event) => {
+    const t = e.target as HTMLInputElement;
+    try {
+      if (t.dataset.prEdit) {
+        await api(`/api/admin/prnc/${t.dataset.prEdit}`, { method: "PUT", body: { [t.dataset.k!]: t.value } });
+        toast("PRNC saved"); loadPrnc();
+      } else if (t.dataset.prActive) {
+        await api(`/api/admin/prnc/${t.dataset.prActive}`, { method: "PUT", body: { active: t.checked } });
+        toast(t.checked ? "PRNC access on" : "PRNC access off"); loadPrnc();
+      }
+    } catch (err: any) { toast(err.message, "err"); loadPrnc(); }
+  });
+  scope.on($("#prRows"), "click", async (e: Event) => {
+    const t = e.target as Element;
+    const code = t.closest<HTMLElement>("[data-pr-code]"), regs = t.closest<HTMLElement>("[data-pr-regs]");
+    if (code) {
+      try { const r = await api(`/api/admin/prnc/${code.dataset.prCode}/send-code`, { body: {} }); toast(r.message); later(loadPrnc, 1500); }
+      catch (err: any) { toast(err.message, "err"); }
+    }
+    if (regs) {
+      e.preventDefault();
+      const tabBtn = document.querySelector<HTMLElement>('#tabs [data-tab="regs"]');
+      if (!tabBtn || tabBtn.hidden) { toast("You don't have the Registrations tab", "err"); return; }
+      const sel = $<HTMLSelectElement>("#rCollege"), id = regs.dataset.prRegs!;
+      if (![...sel.options].some((o) => o.value === id)) {
+        const r = PRNC.find((x) => String(x.college_id) === id);
+        sel.insertAdjacentHTML("beforeend", `<option value="${esc(id)}">${esc(r?.college || "College")}</option>`);
+      }
+      sel.value = id;
+      tabBtn.click();
+    }
+  });
+  scope.on($("#prExport"), "click", () => {
+    const cols: [string, string][] = [["college", "College"], ["city", "City"], ["name", "PRNC name"], ["email", "Email"], ["phone", "Phone"], ["code", "PRNC Code"],
+      ["events", "Events"], ["participants", "Participants"], ["registrations", "Entries"], ["drafts", "In review"], ["submitted_at", "Last submit"], ["created_at", "Registered"]];
+    const cell = (v: unknown) => { let t = String(v ?? ""); if (/^[=+\-@\t]/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+    const csv = [cols.map(([, h]) => h).join(","), ...PRNC.map((r) => cols.map(([k]) => cell(r[k])).join(","))].join("\r\n");
+    download("alpha-prnc.csv", "\ufeff" + csv, "text/csv");
   });
 
   // ---------- sponsorship enquiries (from /sponsors)

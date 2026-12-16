@@ -1,0 +1,87 @@
+/* /prnc: PRNC portal, in the site's own look (cards, cyan/blue accents, display font) */
+.pr-full{margin-top:10px;color:var(--cyan);font-size:.8rem;letter-spacing:.22em;text-transform:uppercase;font-weight:700}
+.pr-auth{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:22px;align-items:start}
+.pr-chip{display:inline-block;padding:7px 14px;border:1px solid rgba(56,225,255,.55);border-radius:999px;font-size:.72rem;
+  letter-spacing:.24em;text-transform:uppercase;color:var(--cyan);font-weight:700;box-shadow:0 0 18px rgba(56,225,255,.15)}
+.pr-steps{list-style:none;counter-reset:s;margin:18px 0 14px;padding:0;display:grid;gap:10px}
+.pr-steps li{counter-increment:s;position:relative;padding:12px 14px 12px 58px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.03)}
+.pr-steps li::before{content:"0" counter(s);position:absolute;left:14px;top:10px;font-family:var(--display);font-size:1.6rem;color:var(--cyan);line-height:1}
+.pr-steps b{display:block;color:#fff;font-size:.95rem}
+.pr-steps span{font-size:.86rem;color:var(--muted)}
+
+.pr-code-card{max-width:620px;margin:0 auto;text-align:center;padding:40px 28px}
+.pr-code-card h2{font-size:clamp(2rem,5vw,2.8rem);margin:8px 0 18px}
+.pr-tick{width:72px;height:72px;margin:0 auto 14px;border-radius:50%;display:grid;place-items:center;font-size:2rem;color:#fff;
+  background:linear-gradient(140deg,#2f7bff,#38e1ff);box-shadow:0 0 30px rgba(56,225,255,.45)}
+.pr-code{display:inline-block;margin:10px 0 14px;padding:16px 26px;border:1px solid var(--cyan);border-radius:16px;background:rgba(56,225,255,.07);
+  font:700 clamp(1.5rem,6vw,2.4rem) ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.12em;color:#fff;
+  box-shadow:0 0 30px rgba(56,225,255,.2);user-select:all;word-break:break-all}
+
+.pr-head{display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap;margin-bottom:18px}
+.pr-head h2{font-size:clamp(2rem,4vw,2.6rem);margin-top:6px}
+.pr-who{margin-top:8px;color:var(--muted);font-size:.92rem}
+.pr-head-side{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pr-mini{min-width:92px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.03);text-align:center}
+.pr-mini b{display:block;font-family:var(--display);font-size:1.9rem;line-height:1;color:#fff}
+.pr-mini span{font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.pr-tabs{display:flex;gap:8px;padding:0 0 16px;overflow-x:auto}
+.pr-tabs .chip{white-space:nowrap;display:inline-flex;align-items:center;gap:8px}
+.pr-count{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--blue);color:#fff;font-size:.75rem}
+.chip.on .pr-count{background:#031022;color:var(--cyan)}
+.pr-filter{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.pr-pill-review{color:var(--warn);border-color:rgba(255,192,77,.4);background:rgba(255,192,77,.08)}
+.pr-h3{font-size:1.5rem;color:#fff}
+
+.pr-entry,.pr-reg{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+.pr-entry{padding:16px 18px;margin-bottom:12px}
+.pr-entry.pr-bad{border-color:rgba(255,92,108,.55)}
+.pr-entry-main{min-width:0;flex:1 1 320px}
+.pr-entry-main b{color:#fff}
+.pr-entry-ev{font-family:var(--display);font-size:1.25rem;letter-spacing:.03em;text-transform:uppercase;color:#fff;margin-bottom:6px}
+.pr-entry-ev .pill{font-family:var(--body);vertical-align:middle;margin-right:6px}
+.pr-people{color:var(--muted);font-size:.86rem;margin-top:4px;overflow-wrap:anywhere;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pr-entry-act{display:flex;gap:8px;flex-wrap:wrap}
+.pr-empty{text-align:center;padding:34px 20px}
+.pr-empty .btn{margin-top:12px}
+.pr-submit{margin-top:18px}
+.pr-submit[hidden]{display:none}
+.pr-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+.pr-sum div{padding:14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.03)}
+.pr-sum b{display:block;font-family:var(--display);font-size:2rem;line-height:1;color:var(--cyan)}
+.pr-sum span{font-size:.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.pr-confirm{display:flex;gap:10px;align-items:flex-start;margin-bottom:14px;color:var(--text);font-size:.95rem;cursor:pointer}
+.pr-confirm input{width:auto;margin-top:3px;accent-color:var(--cyan)}
+#submitBtn{min-width:220px;letter-spacing:.12em;text-transform:uppercase;font-weight:800}
+
+.pr-totals{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px}
+.pr-totals .stat b{color:var(--cyan)}
+.pr-evblock{margin-bottom:16px;padding-top:18px;padding-bottom:6px}
+.pr-evblock-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.pr-reg{padding:14px 0;border-top:1px solid var(--line)}
+.pr-page .okbox{background:rgba(46,229,157,.1);border:1px solid rgba(46,229,157,.4);color:#b8f5dc;padding:12px 14px;border-radius:12px;font-size:.92rem}
+.pr-done{margin-bottom:16px}
+
+.pr-modal{position:fixed;inset:0;z-index:200;background:rgba(3,5,10,.78);backdrop-filter:blur(6px);display:flex;align-items:flex-start;justify-content:center;
+  padding:40px 16px;overflow-y:auto}
+.pr-modal fieldset.person{border:0;padding:0;margin:0;min-width:0}
+.pr-modal-box{position:relative;width:min(720px,100%);margin:auto 0}
+.pr-modal-h{font-size:clamp(2rem,5vw,2.6rem);margin:6px 0 4px}
+.pr-x{position:absolute;top:14px;right:14px;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:none;color:#fff;cursor:pointer;font-size:1rem}
+.pr-x:hover{border-color:var(--cyan);color:var(--cyan)}
+.pr-note{margin:0 0 16px;padding:12px 14px;border-left:3px solid var(--warn);background:rgba(255,192,77,.07);border-radius:0 12px 12px 0;font-size:.88rem;color:#ffe2a8}
+
+@media (max-width:900px){.pr-auth{grid-template-columns:1fr}}
+@media (max-width:640px){
+  .pr-page .panel{padding:22px}
+  .pr-head-side{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .pr-head-side .btn{grid-column:1/-1;justify-content:center}
+  .pr-mini{min-width:0;padding:10px 6px}
+  .pr-mini span{font-size:.62rem;letter-spacing:.04em}
+  .pr-sum,.pr-totals{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .pr-totals .stat{padding:14px}
+  .pr-totals .stat b{font-size:1.8rem}
+  .pr-totals .stat span{font-size:.72rem}
+  .pr-modal{padding:12px 8px}
+  .pr-entry-act{width:100%}
+  #submitBtn{width:100%}
+}

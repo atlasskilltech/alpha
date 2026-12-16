@@ -43,6 +43,7 @@ npm run build && npm start
 | My Events (`/my-tickets` redirects here) | `/my-events` | `my-tickets.html` |
 | Live leaderboard | `/leaderboard` | `leaderboard.html` + `leaderboard.js` |
 | Sponsorship enquiries (form + contact person; enquiries in `/admin` → Sponsors) | `/sponsors` | new |
+| PRNC registration (register college → PRNC Code, add participants, review, final submit; `/admin` → PRNC) | `/prnc` | new |
 | Organiser portal | `/admin` | `admin.html` + `admin.js` |
 
 Every page also runs `common.js` (`src/legacy/common.ts`) and `motion.js` (`src/legacy/Motion.tsx`).
@@ -55,7 +56,7 @@ src/legacy/pages/     the markup of each original page, as React components
 src/legacy/*.ts       the original scripts, ported to TypeScript
 src/app/api/          one route handler that sends every /api request to src/server/routes.ts
 src/server/           backend: routes.ts (all endpoints), db.ts (MySQL pool + tables), session.ts (login
-                      cookies), password.ts, notify.ts (email, WhatsApp, Google Sheet), music.ts
+                      cookies), password.ts, notify.ts (email, Google Sheet), sendgrid.ts, prncEmail.ts, music.ts
 src/lib/api.ts        every API call goes through here (real backend or preview mode)
 src/lib/mock/         preview-mode backend (a port of the Flask rules)
 public/static/        fonts, hero video, poster, gallery photos (same paths as the original)
@@ -76,8 +77,13 @@ public/static/        fonts, hero video, poster, gallery photos (same paths as t
   CL/ACL log in with their email and the college PIN issued in `/admin` → Colleges. Logins are signed cookies
   (`ALPHA_SECRET`, or a secret generated once and kept in the database).
 - **Passwords and PINs** are stored hashed, in the same format as the Flask app (werkzeug `scrypt`).
-- **Email / WhatsApp** confirmations are sent when `SMTP_*` / `WA_*` are set; otherwise they are logged in
-  `/admin` → Messages as "not configured", like the original.
+- **Email** confirmations (QR passes, PRNC Code, PRNC summary) are sent with SendGrid (`SENDGRID_API_KEY`, from
+  tech@atlasuniversity.edu.in), or SMTP (`SMTP_*`) when no SendGrid key is set; otherwise they are logged in
+  `/admin` → Messages as "not configured". Nothing is sent on WhatsApp.
+- **PRNC** (Participant Registration Non-Contingent): one per college. Registers at `/prnc`, gets the PRNC Code only
+  after registering (shown on screen and emailed), logs in with email + code, adds entries to a review list
+  (`alpha_prnc_drafts`), and the final submit saves them as registrations under the college. Entries can be
+  changed or removed until the event's registration closes; a new participant gets a new QR pass.
 - **Music** uploaded in `/admin` → Music goes to `s3://atlas-web-cdn/alpha/music/` when the AWS keys are set,
   otherwise to `data/music/` on the server.
 - **Errors:** if the database can't be reached, the API answers `503` with a short message, and the details

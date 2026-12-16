@@ -197,10 +197,9 @@ export interface CheckinResult {
 }
 
 export interface NotifySettings {
-  channels: ("email" | "whatsapp")[];
+  channels: "email"[];
   email_configured: boolean;
-  whatsapp_configured: boolean;
-  wa_template: string;
+  sendgrid: boolean;
   public_base: string;
 }
 

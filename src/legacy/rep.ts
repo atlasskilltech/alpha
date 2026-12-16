@@ -220,13 +220,6 @@ export function initRep(scope: Scope) {
 
   // ---------- list
   let ROWS: any[] = [];
-  // One-tap WhatsApp: opens WhatsApp with the confirmation text ready. The CL/ACL taps Send.
-  function waLink(r: any) {
-    let num = String(r.phone || "").replace(/\D/g, "");
-    if (num.length === 10) num = "91" + num;
-    const msg = `Hi ${r.name}, you are registered for ${r.event} at ALPHA Sports Fest. Ref: ${r.ref}. Show this QR at the gate: ${location.origin}/ticket/${r.token}`;
-    return `https://wa.me/${num}?text=${encodeURIComponent(msg)}`;
-  }
   async function loadList() {
     try { ROWS = await api("/api/rep/registrations"); } catch { return; }
     if (!alive) return;
@@ -244,7 +237,6 @@ export function initRep(scope: Scope) {
     <td style="font-size:.8rem">${esc(r.notify || "—")}</td>
     <td style="white-space:nowrap">
       <a class="btn btn-ghost btn-sm" href="/ticket/${r.token}" target="_blank">QR</a>
-      <a class="btn btn-primary btn-sm" href="${waLink(r)}" target="_blank" rel="noopener">WhatsApp</a>
       <button class="btn btn-ghost btn-sm" data-resend="${r.id}">Resend email</button>
       <button class="btn btn-danger btn-sm" data-del="${r.id}" data-ref="${esc(r.ref)}">Delete</button>
     </td></tr>`).join("") || `<tr><td colspan="7" class="muted" style="padding:24px">No registrations yet.</td></tr>`;

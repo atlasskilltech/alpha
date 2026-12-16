@@ -133,7 +133,7 @@ function seed(): DB {
   const target = Date.now() + 1000 * 60 * 60 * 24 * 23 + 1000 * 60 * 60 * 5;
   db.settings = {
     countdown_enabled: "0", countdown_label: "Fest starts in", countdown_target: String(target), countdown_start: String(Date.now() - 1000 * 60 * 60 * 24 * 9),
-    dept_password: "dept@alpha", notify_channels: JSON.stringify(["email", "whatsapp"]), sheet_webhook: "", sheet_last_status: "Not synced yet", music_track: "",
+    dept_password: "dept@alpha", notify_channels: JSON.stringify(["email"]), sheet_webhook: "", sheet_last_status: "Not synced yet", music_track: "",
   };
   return db;
 }
@@ -233,7 +233,7 @@ function countdownState(db: DB) {
 function queueConfirmation(db: DB, regId: number) {
   const r = db.registrations.find((x) => x.id === regId);
   if (!r) return [];
-  const channels: string[] = JSON.parse(db.settings.notify_channels || '["email","whatsapp"]');
+  const channels: string[] = (JSON.parse(db.settings.notify_channels || '["email"]') as string[]).filter((c) => c === "email");
   return channels.map((ch) => {
     const to = ch === "email" ? r.email : r.phone;
     db.outbox.push({ id: nextId(db, "outbox"), registration_id: regId, channel: ch as "email" | "whatsapp", to_addr: to,
@@ -692,9 +692,9 @@ on("POST", "/api/admin/registration-window", ({ db, body }) => {
 }, "admin");
 
 on("GET", "/api/admin/notify", ({ db }) => ({ channels: JSON.parse(db.settings.notify_channels || "[]"), email_configured: false,
-  whatsapp_configured: false, wa_template: "alpha_registration_confirmation", public_base: typeof location !== "undefined" ? location.origin : "" }), "super");
+  sendgrid: false, public_base: typeof location !== "undefined" ? location.origin : "" }), "super");
 on("POST", "/api/admin/notify", ({ db, body }) => {
-  const chans = ((body.channels as string[]) || []).filter((c) => c === "email" || c === "whatsapp");
+  const chans = ((body.channels as string[]) || []).filter((c) => c === "email");
   db.settings.notify_channels = JSON.stringify(chans);
   return { ok: true, channels: chans };
 }, "super");

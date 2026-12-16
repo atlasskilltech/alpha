@@ -56,6 +56,7 @@ export function AdminPage() {
             <button data-tab="music">Music</button>
             <button data-tab="sheet">Google Sheet &amp; Backup</button>
             <button data-tab="content">Page Text</button>
+            <button data-tab="prnc">PRNC</button>
             <button data-tab="sponsors">Sponsors</button>
             <button data-tab="access">Access</button>
           </div>
@@ -180,20 +181,18 @@ export function AdminPage() {
             <div className="grid2" style={{ gridTemplateColumns: "1fr 1fr", alignItems: "start" }}>
               <div className="card panel">
                 <h3 style={h3}>Confirmation messages</h3>
-                <p className="muted" style={{ fontSize: ".9rem", margin: "6px 0 14px" }}>Sent automatically when a CL or ACL registers someone. Choose which channels to use.</p>
-                <label style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 10 }}><input type="checkbox" id="chEmail" style={{ width: "auto" }} /> Email</label>
-                <label style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 16 }}><input type="checkbox" id="chWa" style={{ width: "auto" }} /> WhatsApp</label>
-                <button className="btn btn-primary btn-sm" id="chSave">Save channels</button>
+                <p className="muted" style={{ fontSize: ".9rem", margin: "6px 0 14px" }}>Each participant gets their QR entry pass by email when a CL / ACL or PRNC registers them. Nothing is sent on WhatsApp.</p>
+                <label style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 16 }}><input type="checkbox" id="chEmail" style={{ width: "auto" }} /> Send confirmation emails</label>
+                <button className="btn btn-primary btn-sm" id="chSave">Save</button>
                 <div id="notifyStatus" className="muted" style={{ fontSize: ".85rem", marginTop: 16 }}></div>
               </div>
               <div className="card panel">
                 <h3 style={{ fontSize: "1.4rem", color: "#fff" }}>Set up sending (on the server)</h3>
                 <ol className="rules" style={{ listStyle: "decimal", paddingLeft: 20 }}>
-                  <li><b>Email:</b> set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM (for example a Gmail app password or any SMTP provider).</li>
-                  <li><b>WhatsApp:</b> needs a Meta WhatsApp Business account. Set WA_TOKEN and WA_PHONE_ID, and create an approved template named <code>alpha_registration_confirmation</code> with 4 body variables: name, event, ref, ticket link.</li>
+                  <li><b>Email:</b> set SENDGRID_API_KEY. Emails are sent from tech@atlasuniversity.edu.in.</li>
                   <li>Set PUBLIC_BASE_URL to your website address so the ticket links in messages work.</li>
                 </ol>
-                <p className="muted" style={{ fontSize: ".82rem", marginTop: 12 }}>Channels without setup show &quot;not configured&quot; in the log instead of failing silently.</p>
+                <p className="muted" style={{ fontSize: ".82rem", marginTop: 12 }}>Without SENDGRID_API_KEY the log shows &quot;not configured&quot; instead of failing silently.</p>
               </div>
             </div>
             <div className="card tbl-wrap" style={{ padding: 0, marginTop: 18 }}><table className="data" style={{ minWidth: 720 }}><thead><tr>
@@ -269,6 +268,21 @@ export function AdminPage() {
               <p className="muted" style={mutedP}>Add, edit or delete the paragraphs for each heading. They appear on the website under that heading.</p>
               <div id="contentSections"></div>
             </div>
+          </section>
+
+          <section className="tab hidden" id="tab-prnc" style={{ padding: 0 }}>
+            <div className="card panel" style={{ marginBottom: 18 }}>
+              <h3 style={h3}>PRNC · Participant Registration Non-Contingent</h3>
+              <p className="muted" style={mutedP}>One PRNC per college. They register at <b>/prnc</b>, get their PRNC Code on screen and by email (SendGrid, from tech@), and log in with email + code. Only the Super Admin can change a PRNC&apos;s details. <span id="prMailState"></span></p>
+              <div id="prStats" className="stats" style={{ gridTemplateColumns: "repeat(4,1fr)", margin: 0 }}></div>
+            </div>
+            <div className="toolbar">
+              <input id="prQ" placeholder="Search college, name, email, code…" />
+              <button className="btn btn-ghost btn-sm" id="prExport">Export CSV</button>
+            </div>
+            <div className="card tbl-wrap" style={{ padding: 0 }}><table className="data" style={{ minWidth: 1100 }}><thead><tr>
+              <th>College</th><th>PRNC</th><th>PRNC Code</th><th>Events</th><th>Participants</th><th>In review</th><th>Last submit</th><th>Access</th><th></th></tr></thead>
+              <tbody id="prRows"></tbody></table></div>
           </section>
 
           <section className="tab hidden" id="tab-sponsors" style={{ padding: 0 }}>

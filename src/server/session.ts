@@ -1,5 +1,5 @@
 /**
- * Login session in a signed cookie, like Flask's session: { admin, role, rep: { college_id, role } }.
+ * Login session in a signed cookie, like Flask's session: { admin, role, rep: { college_id, role }, prnc: { id } }.
  * HttpOnly, SameSite=Lax, ends when the browser closes. The signing key is ALPHA_SECRET, or a random key
  * created once and kept in the settings table.
  */
@@ -11,6 +11,7 @@ export interface SessionData {
   role?: "super" | "dept";
   email?: string; // set when an admin signed in with Google
   rep?: { college_id: number; role: "CL" | "ACL" };
+  prnc?: { id: number };
 }
 
 const COOKIE = "alpha_session";
@@ -40,7 +41,7 @@ export async function readSession(req: Request): Promise<SessionData> {
 
 export async function sessionCookie(s: SessionData, req: Request): Promise<string> {
   const https = (req.headers.get("x-forwarded-proto") || new URL(req.url).protocol.replace(":", "")) === "https";
-  const empty = !s.admin && !s.rep;
+  const empty = !s.admin && !s.rep && !s.prnc;
   const base = `Path=/; HttpOnly; SameSite=Lax${https ? "; Secure" : ""}`;
   if (empty) return `${COOKIE}=; ${base}; Max-Age=0`;
   const data = Buffer.from(JSON.stringify(s)).toString("base64url");

@@ -3,7 +3,7 @@
  * On the home page Events / Legacy scroll to the section; on other pages they open the
  * home page at that section. The link of the page you are on is shown in cyan.
  */
-type Page = "home" | "leaderboard" | "register" | "my-events" | "sponsors" | "rep" | "other";
+type Page = "home" | "leaderboard" | "register" | "my-events" | "sponsors" | "prnc" | "rep" | "other";
 
 export function SiteHeader({ page, sub = "SPORTS FEST", subId }: { page: Page; sub?: string; subId?: string }) {
   const home = page === "home" ? "" : "/";
@@ -19,6 +19,7 @@ export function SiteHeader({ page, sub = "SPORTS FEST", subId }: { page: Page; s
           <a href="/register" {...cur("register")}>How to register</a>
           <a href="/my-events" {...cur("my-events")}>My Events</a>
           <a href="/sponsors" {...cur("sponsors")}>Sponsors</a>
+          <a href="/prnc" className="btn btn-ghost btn-sm" {...cur("prnc")}>PRNC Registration</a>
           <a href="/rep" data-rep-nav="" className="btn btn-primary btn-sm" {...cur("rep")}>CL / ACL login</a>
         </nav>
         <button className="burger" aria-label="Menu">☰</button>

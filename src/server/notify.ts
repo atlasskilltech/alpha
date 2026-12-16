@@ -1,24 +1,23 @@
 /**
- * Confirmations (email with the QR image, WhatsApp template) and the Google Sheets sync,
- * ported from the original app.py. Sending happens in the background; the outbox table records the result.
+ * Confirmations (email with the QR image) and the Google Sheets sync, ported from the original app.py.
+ * Sending happens in the background; the outbox table records the result.
  *
- * Environment: PUBLIC_BASE_URL, FEST_NAME, SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM,
- *              WA_TOKEN, WA_PHONE_ID, WA_TEMPLATE
+ * Email goes through SendGrid (SENDGRID_API_KEY, sent from tech@atlasuniversity.edu.in, see sendgrid.ts);
+ * without a SendGrid key, SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS/SMTP_FROM are used if set.
+ * Nothing is sent on WhatsApp: the site uses email only.
+ * Environment: PUBLIC_BASE_URL, FEST_NAME
  */
 import nodemailer from "nodemailer";
 import QRCode from "qrcode";
 import { getSetting, nowIso, one, q, run, setSetting, type Row } from "./db";
+import { sendgridMail, sendgridReady } from "./sendgrid";
 
 export const cfg = {
   get publicBase() { return (process.env.PUBLIC_BASE_URL || process.env.NEXT_PUBLIC_SITE_URL || "https://alpha.atlasskilltech.app").replace(/\/+$/, ""); },
   get fest() { return process.env.FEST_NAME || "ALPHA Sports Fest"; },
   get smtpHost() { return process.env.SMTP_HOST || ""; },
   get smtpPort() { return Number(process.env.SMTP_PORT || 587); },
-  get waToken() { return process.env.WA_TOKEN || ""; },
-  get waPhoneId() { return process.env.WA_PHONE_ID || ""; },
-  get waTemplate() { return process.env.WA_TEMPLATE || "alpha_registration_confirmation"; },
-  get emailOn() { return Boolean(this.smtpHost); },
-  get waOn() { return Boolean(this.waToken && this.waPhoneId); },
+  get emailOn() { return sendgridReady() || Boolean(this.smtpHost); },
 };
 
 export const REG_SQL = `SELECT r.*, e.name AS event_name, e.kind AS kind, e.slug AS event_slug FROM alpha_registrations r
@@ -29,11 +28,15 @@ export function later(fn: () => Promise<unknown>) {
   setTimeout(() => { fn().catch((e) => console.error("[alpha] background task failed:", e)); }, 0);
 }
 
-// ------------------------------------------------------------------ email / WhatsApp
+// ------------------------------------------------------------------ email
 type Attachment = { filename: string; content: Buffer };
 
-export async function sendEmail(to: string, subject: string, text: string, attachments: Attachment[] = []) {
-  if (!cfg.smtpHost) throw new Error("SMTP not configured");
+export async function sendEmail(to: string, subject: string, text: string, attachments: Attachment[] = [], html?: string) {
+  if (sendgridReady()) {
+    await sendgridMail({ to: [to], subject, text, html, attachments: attachments.map((a) => ({ ...a, type: "image/png" })) });
+    return;
+  }
+  if (!cfg.smtpHost) throw new Error("Email not configured");
   const port = cfg.smtpPort;
   const t = nodemailer.createTransport({
     host: cfg.smtpHost, port, secure: port === 465,
@@ -41,13 +44,13 @@ export async function sendEmail(to: string, subject: string, text: string, attac
     connectionTimeout: 25000, greetingTimeout: 25000, socketTimeout: 25000,
   });
   await t.sendMail({
-    from: process.env.SMTP_FROM || process.env.SMTP_USER, to, subject, text,
+    from: process.env.SMTP_FROM || process.env.SMTP_USER, to, subject, text, ...(html ? { html } : {}),
     attachments: attachments.map((a) => ({ filename: a.filename, content: a.content, contentType: "image/png" })),
   });
 }
 
-export function emailLater(to: string, subject: string, text: string) {
-  later(() => sendEmail(to, subject, text));
+export function emailLater(to: string, subject: string, text: string, html?: string) {
+  later(() => sendEmail(to, subject, text, [], html));
 }
 
 export function normalizePhone(p: string) {
@@ -57,24 +60,10 @@ export function normalizePhone(p: string) {
   return d;
 }
 
-async function sendWhatsapp(to: string, params: string[]) {
-  if (!cfg.waOn) throw new Error("WhatsApp not configured");
-  const res = await fetch(`https://graph.facebook.com/v20.0/${cfg.waPhoneId}/messages`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${cfg.waToken}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      messaging_product: "whatsapp", to: normalizePhone(to), type: "template",
-      template: { name: cfg.waTemplate, language: { code: "en" },
-        components: [{ type: "body", parameters: params.map((p) => ({ type: "text", text: String(p) })) }] },
-    }),
-    signal: AbortSignal.timeout(25000),
-  });
-  if (!res.ok) throw new Error(`HTTP Error ${res.status}: ${(await res.text()).slice(0, 120)}`);
-}
-
+/** Confirmation channels: email only (WhatsApp is not used on this site). */
 export async function getChannels(): Promise<string[]> {
   const raw = await getSetting("notify_channels");
-  try { return raw ? JSON.parse(raw) : ["email", "whatsapp"]; } catch { return ["email", "whatsapp"]; }
+  try { return raw ? (JSON.parse(raw) as string[]).filter((c) => c === "email") : ["email"]; } catch { return ["email"]; }
 }
 
 /** Creates outbox entries for each enabled channel and sends them in the background. */
@@ -87,7 +76,6 @@ export async function queueConfirmation(regId: number, only?: string[]) {
     + `College: ${r.college}\nReference ID: ${r.ref}\n\n`
     + `Your entry pass (QR code) and details:\n${ticketUrl}\n\n`
     + `Show the QR code at the gate on event day.\n\nRule the Game - ALPHA`;
-  const params = [r.name, r.event_name, r.ref, ticketUrl];
   let png: Buffer | null = null;
   try { png = await QRCode.toBuffer("ALPHA:" + r.token, { margin: 4, scale: 10, type: "png" }); } catch { png = null; }
   const attachments = png ? [{ filename: `ALPHA-${r.ref}-QR.png`, content: png }] : [];
@@ -95,8 +83,8 @@ export async function queueConfirmation(regId: number, only?: string[]) {
 
   const results: { channel: string; status: string; to: string }[] = [];
   for (const ch of only || (await getChannels())) {
-    const to = ch === "email" ? r.email : r.phone;
-    const configured = ch === "email" ? cfg.emailOn : cfg.waOn;
+    const to = r.email;
+    const configured = cfg.emailOn;
     const status = configured ? "queued" : "not configured";
     const { id: oid } = await run("INSERT INTO alpha_outbox (registration_id,channel,to_addr,status,detail,created_at) VALUES (?,?,?,?,?,?)",
       [regId, ch, to, status, "", nowIso()]);
@@ -104,8 +92,7 @@ export async function queueConfirmation(regId: number, only?: string[]) {
       later(async () => {
         let st: string;
         try {
-          if (ch === "email") await sendEmail(to, subject, body, attachments);
-          else await sendWhatsapp(to, params);
+          await sendEmail(to, subject, body, attachments);
           st = "sent";
         } catch (e) {
           st = "failed: " + String((e as Error).message || e).slice(0, 160);
@@ -118,14 +105,14 @@ export async function queueConfirmation(regId: number, only?: string[]) {
   return results;
 }
 
-/** Latest delivery status per registration, e.g. "Email: sent · WhatsApp: not configured". */
+/** Latest email delivery status per registration, e.g. "Email: sent". */
 export async function notifyMap(): Promise<Record<number, string>> {
-  const latest = new Map<string, { rid: number; ch: string; st: string }>();
-  for (const r of await q("SELECT registration_id, channel, status, id FROM alpha_outbox ORDER BY id")) {
-    latest.set(`${r.registration_id}|${r.channel}`, { rid: r.registration_id, ch: r.channel, st: r.status });
+  const latest = new Map<string, { rid: number; st: string }>();
+  for (const r of await q("SELECT registration_id, channel, status, id FROM alpha_outbox WHERE channel='email' ORDER BY id")) {
+    latest.set(String(r.registration_id), { rid: r.registration_id, st: r.status });
   }
   const out: Record<number, string[]> = {};
-  for (const { rid, ch, st } of latest.values()) (out[rid] ||= []).push(`${ch === "whatsapp" ? "WhatsApp" : "Email"}: ${st}`);
+  for (const { rid, st } of latest.values()) (out[rid] ||= []).push(`Email: ${st}`);
   return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.join(" · ")]));
 }
 
