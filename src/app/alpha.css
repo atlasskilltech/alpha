@@ -153,6 +153,17 @@ select option{background:#0a0f1c}
 footer{position:relative;z-index:1;border-top:1px solid var(--line);padding:40px 0 60px;color:var(--muted);font-size:.9rem}
 footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
 footer a{color:var(--cyan)}
+footer .f-grid{display:grid;grid-template-columns:1.45fr 1.45fr 1.1fr .75fr;gap:28px;align-items:start;padding-bottom:30px;margin-bottom:26px;border-bottom:1px solid var(--line)}
+footer .f-col{min-width:0}
+footer .f-col h4{font-family:var(--display);font-weight:400;font-size:1.15rem;letter-spacing:.08em;text-transform:uppercase;color:#fff;margin:0 0 12px}
+footer .f-person{display:flex;flex-direction:column;gap:3px;margin-bottom:14px}
+footer .f-person b{color:var(--text);font-weight:600}
+footer .f-note{margin:0 0 6px}
+footer .f-mail{overflow-wrap:anywhere;font-size:.82rem}
+footer .f-social{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid var(--line);border-radius:999px;transition:border-color .2s,background .2s}
+footer .f-social:hover{border-color:var(--cyan);background:rgba(56,225,255,.08)}
+@media (max-width:900px){footer .f-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){footer .f-grid{grid-template-columns:1fr;gap:22px}}
 
 /* ---------- page header (inner pages) ---------- */
 .page{padding:130px 0 80px;position:relative;z-index:1}
