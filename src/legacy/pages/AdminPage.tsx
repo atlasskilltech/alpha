@@ -329,7 +329,12 @@ export function AdminPage() {
                 </div>
                 <div className="field" id="userRepWrap" hidden><label>Position</label><select name="rep_role" defaultValue="CL">
                   <option value="CL">CL</option><option value="ACL">ACL</option></select></div>
-                <div className="muted" style={{ fontSize: ".85rem", margin: "0 0 10px" }}>Tabs this role gets: <span id="userDefaultTabs"></span></div>
+                <div className="muted" id="userDefaultWrap" style={{ fontSize: ".85rem", margin: "0 0 10px" }}>Tabs this role gets: <span id="userDefaultTabs"></span></div>
+                <div className="field" id="userTabsWrap" hidden>
+                  <label>Tabs this Admin can open <span className="muted" style={{ fontWeight: 400 }}>(click to give or take away)</span></label>
+                  <div className="acc-tabs" id="userTabs"></div>
+                  <div className="muted" style={{ fontSize: ".76rem", marginTop: 6 }}><a href="#" id="userTabsReset" style={{ color: "var(--cyan)" }}>Back to the default tabs</a></div>
+                </div>
                 <div id="userErr"></div>
                 <button className="btn btn-primary btn-sm" type="submit">Add person</button>
               </form>

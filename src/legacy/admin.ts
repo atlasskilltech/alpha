@@ -152,10 +152,26 @@ export function initAdmin(scope: Scope) {
     const role = $<HTMLSelectElement>("#userRole").value;
     $("#userCollegeWrap").hidden = role !== "rep"; $("#userRepWrap").hidden = role !== "rep";
     const d: string[] = ACCESS?.defaults?.[role] || [];
+    const pick = role === "dept" && !!ACCESS;
+    $("#userTabsWrap").hidden = !pick; $("#userDefaultWrap").hidden = pick;
+    if (pick) {
+      if (!NEW_TABS) NEW_TABS = [...d];
+      $("#userTabs").innerHTML = ACCESS.tabs.filter((t: any) => t.key !== "access").map((t: any) =>
+        `<button type="button" class="acc-tab ${NEW_TABS!.includes(t.key) ? "on" : ""}" data-ntab="${t.key}">${esc(t.label)}</button>`).join("");
+    }
     $("#userDefaultTabs").innerHTML = d.length ? d.map((k) => `<b>${esc(tabLabel(k))}</b>`).join(", ")
       : "none in the admin portal (they use the CL / ACL page). You can still give them tabs after adding.";
   }
+  let NEW_TABS: string[] | null = null; // tabs ticked for a new Admin (fest staff)
   scope.on($("#userRole"), "change", syncUserForm);
+  scope.on($("#userTabs"), "click", (e: Event) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-ntab]");
+    if (!b || !NEW_TABS) return;
+    const k = b.dataset.ntab!;
+    NEW_TABS = NEW_TABS.includes(k) ? NEW_TABS.filter((x) => x !== k) : [...NEW_TABS, k];
+    syncUserForm();
+  });
+  scope.on($("#userTabsReset"), "click", (e: Event) => { e.preventDefault(); NEW_TABS = null; syncUserForm(); });
   function renderUsers() {
     const assignable = ACCESS.tabs.filter((t: any) => t.key !== "access");
     $("#userRows").innerHTML = ACCESS.users.map((u: any) => {
@@ -208,9 +224,13 @@ export function initAdmin(scope: Scope) {
     e.preventDefault();
     const f: Record<string, any> = Object.fromEntries(new FormData(e.target as HTMLFormElement));
     $("#userErr").innerHTML = "";
+    if (f.role === "dept") {
+      if (!NEW_TABS?.length) { $("#userErr").innerHTML = `<div class="errbox">Tick at least one tab for this Admin.</div>`; return; }
+      f.tabs = NEW_TABS;
+    }
     try {
       await api("/api/admin/users", { body: f });
-      (e.target as HTMLFormElement).reset(); syncUserForm();
+      (e.target as HTMLFormElement).reset(); NEW_TABS = null; syncUserForm();
       toast(`${f.email} added`);
       await loadAccess();
     } catch (err: any) { $("#userErr").innerHTML = `<div class="errbox">${esc(err.message)}</div>`; }

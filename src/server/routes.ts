@@ -1388,8 +1388,17 @@ on("POST", "/api/admin/users", superOnly(async (c) => {
     await ensureCollegePin(col.id);
     collegeId = col.id;
   }
-  const { id } = await run("INSERT INTO alpha_admin_users (email, name, role, active, college_id, rep_role, created_at) VALUES (?,?,?,1,?,?,?)",
-    [email, name, role, collegeId, repRole, nowIso()]);
+  // Admin (fest staff): the Super Admin picks the tabs; same as the role default → keep following the default
+  let tabsJson: string | null = null;
+  if (role === "dept" && Array.isArray(d.tabs)) {
+    const picked = d.tabs.map(String);
+    const tabs = ALL_TABS.filter((t) => t !== "access" && picked.includes(t));
+    if (!tabs.length) return json({ error: "Tick at least one tab for this Admin" }, 400);
+    const def = DEFAULT_TABS.dept;
+    if (!(tabs.length === def.length && def.every((t) => tabs.includes(t)))) tabsJson = JSON.stringify(tabs);
+  }
+  const { id } = await run("INSERT INTO alpha_admin_users (email, name, role, active, college_id, rep_role, tabs, created_at) VALUES (?,?,?,1,?,?,?,?)",
+    [email, name, role, collegeId, repRole, tabsJson, nowIso()]);
   return json({ ok: true, user: await userPublic((await one("SELECT * FROM alpha_admin_users WHERE id=?", [id]))!) }, 201);
 }));
 
