@@ -61,9 +61,9 @@ export default function HomePage() {
 
       <section className="hero" id="top">
         {/* plays from the start and loops (home.ts); the ALPHA letters show the same video */}
-        <video id="heroVideo" autoPlay muted playsInline preload="auto" poster={media("hero-banner-poster.jpg")} aria-hidden="true">
-          <source src={media("hero-banner.mp4")} type="video/mp4" media="(min-width: 769px)" />
-          <source src={media("hero-banner-mobile.mp4")} type="video/mp4" />
+        <video id="heroVideo" autoPlay muted playsInline preload="auto" poster={media("hero-reel-poster.jpg")} aria-hidden="true">
+          <source src={media("hero-reel.mp4")} type="video/mp4" media="(min-width: 769px)" />
+          <source src={media("hero-reel-mobile.mp4")} type="video/mp4" />
         </video>
         <div className="wrap">
           <div className="hero-chip"><span className="dot" id="regDot" /><span id="regText">Checking registration status…</span></div>
@@ -72,8 +72,8 @@ export default function HomePage() {
             <b className="ht" aria-hidden="true">
               <b className="ht-fill">
                 <video className="ht-video" autoPlay muted playsInline preload="auto" tabIndex={-1}>
-                  <source src={media("hero-banner.mp4")} type="video/mp4" media="(min-width: 769px)" />
-                  <source src={media("hero-banner-mobile.mp4")} type="video/mp4" />
+                  <source src={media("hero-reel.mp4")} type="video/mp4" media="(min-width: 769px)" />
+                  <source src={media("hero-reel-mobile.mp4")} type="video/mp4" />
                 </video>
                 <i className="ht-tint" />
               </b>
