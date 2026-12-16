@@ -55,9 +55,9 @@ export function initHome(scope: Scope, renderShelf: (list: ShelfEvent[]) => void
     scope.add(() => document.querySelectorAll(".lightbox").forEach((l) => l.remove()));
   }
 
-  // Hero videos (the background and the one inside the ALPHA letters): they start at 18s and always loop
-  // back to 18s, and pause when off-screen to avoid wasting battery and CPU
-  const HERO_START = 18;
+  // Hero videos (the background and the one inside the ALPHA letters): they play from HERO_START and always
+  // loop back to it, and pause when off-screen to avoid wasting battery and CPU
+  const HERO_START = 0;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const heroVideos = [document.getElementById("heroVideo"), document.querySelector(".ht-video")]
     .filter((x): x is HTMLVideoElement => x instanceof HTMLVideoElement);
