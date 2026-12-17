@@ -3,6 +3,7 @@
  * Spines rise into place in 3D, float, follow the pointer, and pull forward when chosen.
  */
 import { esc, kindLabel, statusPill, Scope } from "./common";
+import { sportOf, eventPhoto, eventScene } from "./eventArt";
 
 export interface ShelfEvent {
   slug: string; name: string; group_name: string; kind: string; team_min: number; team_max: number;
@@ -66,10 +67,12 @@ export function initShelf(scope: Scope) {
 
   function tape(e: ShelfEvent, i: number, showGroup: boolean) {
     const open = e.reg_status === "open";
-    return `<article class="card tape spot" style="--d:${i * 70}ms">
+    const sport = sportOf(e), photo = eventPhoto(sport);
+    return `<article class="card tape spot${photo ? " has-photo" : ""}${sport ? " sport-" + sport : ""}" style="--d:${i * 70}ms">
+      ${photo}
       <div class="tape-top"><span>${String(i + 1).padStart(2, "0")}${showGroup ? " · " + esc(e.group_name) : ""}</span><span>${esc(kindLabel(e))}</span></div>
       <h3 class="tape-name">${esc(e.name)}</h3>
-      <div class="tape-reels" aria-hidden="true"><i></i><i></i></div>
+      ${eventScene(sport)}
       ${e.description ? `<p class="tape-desc">${esc(e.description)}</p>` : ""}
       <div class="tape-foot">${statusPill(e)}${open ? '<a class="btn btn-primary btn-sm" href="/rep">Register</a>' : ""}</div>
     </article>`;
@@ -140,6 +143,9 @@ export function initShelf(scope: Scope) {
       </div>
       <div class="tape-grid">${items.map((e, i) => tape(e, i, group === "__all__")).join("") || '<div class="muted">No events here yet.</div>'}</div>
     </div>`;
+    // the sport scenes are SMIL animations, which CSS cannot stop: pause them for reduced motion
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches)
+      box()!.querySelectorAll<SVGSVGElement>(".tape-scene svg").forEach((svg) => svg.pauseAnimations());
   }
 
   function render() {
