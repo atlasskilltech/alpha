@@ -178,8 +178,71 @@ export async function loadCms() {
 export function initCommon(scope: Scope) {
   initNav(scope);
   initCursor(scope);
+  initPhoneFields(scope);
   initRepNav();
   loadCms();
+}
+
+// ---------- phone fields: digits only, exactly 10 (every phone box on the site, including ones added later)
+const PHONE_SEL = 'input[type="tel"], input[inputmode="tel"], input[name$="phone"], input[id$="Phone"], input[data-phone]';
+/** Keeps only the 10 digits of a phone: drops letters and symbols, a +91 / 91 prefix and a leading 0. */
+export function phoneDigits(v: string) {
+  let d = v.replace(/\D/g, "");
+  if (d.length > 10 && d.startsWith("91") && d.length <= 12) d = d.slice(2);
+  else if (d.length > 10 && d.startsWith("0")) d = d.slice(1);
+  return d.slice(0, 10);
+}
+function phoneProblem(el: HTMLInputElement) {
+  const n = el.value.length;
+  if (!n) return el.required ? "Enter a 10-digit phone number" : "";
+  return n === 10 ? "" : `Phone number must be 10 digits (you have ${n})`;
+}
+function preparePhone(el: HTMLInputElement) {
+  if (el.dataset.phoneReady) return;
+  el.dataset.phoneReady = "1";
+  el.setAttribute("inputmode", "numeric");
+  el.setAttribute("autocomplete", "tel-national");
+  el.setAttribute("pattern", "[0-9]{10}");
+  el.removeAttribute("maxlength");
+  if (!el.placeholder) el.placeholder = "10-digit mobile number";
+  const clean = phoneDigits(el.value);
+  if (clean !== el.value && !el.readOnly) el.value = clean;
+}
+function initPhoneFields(scope: Scope) {
+  const isPhone = (t: EventTarget | null): t is HTMLInputElement => t instanceof HTMLInputElement && t.matches(PHONE_SEL);
+  scope.on(document, "focusin", (e: Event) => { if (isPhone(e.target)) preparePhone(e.target); });
+  scope.on(document, "beforeinput", (e: InputEvent) => { // block letters and symbols as they are typed
+    if (!isPhone(e.target) || e.target.readOnly) return;
+    if (e.inputType.startsWith("insert") && e.inputType !== "insertFromPaste" && e.inputType !== "insertReplacementText" && e.data && e.data.length === 1 && /\D/.test(e.data)) e.preventDefault();
+  });
+  scope.on(document, "input", (e: Event) => {
+    if (!isPhone(e.target)) return;
+    const el = e.target; preparePhone(el);
+    const clean = phoneDigits(el.value);
+    if (clean !== el.value) el.value = clean;
+    el.classList.remove("phone-bad");
+  });
+  scope.on(document, "focusout", (e: Event) => {
+    if (!isPhone(e.target)) return;
+    const bad = e.target.value.length > 0 && e.target.value.length !== 10;
+    e.target.classList.toggle("phone-bad", bad);
+  });
+  // stop any form from sending a phone that is not 10 digits (runs before the form's own submit handler)
+  document.addEventListener("submit", onSubmit, true);
+  scope.add(() => document.removeEventListener("submit", onSubmit, true));
+  function onSubmit(e: Event) {
+    const form = e.target as HTMLFormElement;
+    for (const el of form.querySelectorAll<HTMLInputElement>(PHONE_SEL)) {
+      if (el.disabled || el.readOnly || el.closest("[hidden]")) continue;
+      const clean = phoneDigits(el.value); if (clean !== el.value) el.value = clean;
+      const msg = phoneProblem(el);
+      if (!msg) continue;
+      e.preventDefault(); e.stopImmediatePropagation();
+      el.classList.add("phone-bad"); el.focus();
+      toast(msg, "err");
+      return;
+    }
+  }
 }
 
 // ---------- one card per event (categories of the same event share a card; see src/lib/eventFamilies.ts)

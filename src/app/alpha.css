@@ -1098,3 +1098,6 @@ table.data{overflow-wrap:normal}
 /* admin tables: one row per team member; the entry's own cells span its members */
 table.data td[rowspan]{vertical-align:middle}
 table.data tr.mrow td{border-top:1px dashed rgba(120,160,255,.08)}
+
+/* phone boxes: red edge when the number is not 10 digits */
+input.phone-bad{border-color:var(--bad)!important;box-shadow:0 0 0 3px rgba(255,92,108,.18)!important}

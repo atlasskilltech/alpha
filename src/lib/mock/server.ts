@@ -81,7 +81,14 @@ const token = () => rand(24, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwx
 const newPin = () => rand(6, "0123456789");
 const clean = (s: unknown, n = 120) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-const validPhone = (p: string) => (p || "").replace(/\D/g, "").length >= 10;
+const phone10 = (p: unknown) => {
+  let d = String(p ?? "").replace(/\D/g, "");
+  if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
+  else if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+  return d.length === 10 ? d : "";
+};
+const cleanPhone = (p: unknown) => phone10(p) || clean(p, 20);
+const validPhone = (p: string) => /^\d{10}$/.test(p || "");
 const normName = (s: string) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
 
 class ApiError extends Error {
@@ -249,7 +256,7 @@ function queueConfirmation(db: DB, regId: number) {
 }
 
 function person(d: Row, label: string, college: string) {
-  const name = clean(d?.name), email = clean(d?.email, 160).toLowerCase(), phone = clean(d?.phone, 20);
+  const name = clean(d?.name), email = clean(d?.email, 160).toLowerCase(), phone = cleanPhone(d?.phone);
   if (!name) fail(400, `${label}: name is required`);
   if (!EMAIL_RE.test(email)) fail(400, `${label}: a valid email is required`);
   if (!validPhone(phone)) fail(400, `${label}: a valid 10-digit phone is required`);
@@ -270,7 +277,10 @@ function createRegistration(db: DB, ev: EventRow, college: CollegeRow, d: Row, b
     if (!team_name) fail(400, "Team name is required");
     for (const m of (d.members as Row[]) || []) {
       const nm = clean(m.name);
-      if (nm) members.push({ name: nm, phone: clean(m.phone, 20), gender: m.gender });
+      if (!nm) continue;
+      const ph = cleanPhone(m.phone);
+      if (ph && !validPhone(ph)) fail(400, `${nm}: phone must be 10 digits`);
+      members.push({ name: nm, phone: ph, gender: m.gender });
     }
     const total = members.length + 1;
     if (total < ev.team_min || total > ev.team_max) fail(400, `Squad must have ${ev.team_min}-${ev.team_max} players (you have ${total}, including captain)`);
@@ -334,7 +344,7 @@ function collegeFields(d: Row) {
   const out: Record<string, string> = {};
   for (const k of ["name", "cl_name", "acl_name"]) out[k] = clean(d[k], 120);
   for (const k of ["cl_email", "acl_email"]) out[k] = clean(d[k], 160).toLowerCase();
-  for (const k of ["cl_phone", "acl_phone"]) out[k] = clean(d[k], 20);
+  for (const k of ["cl_phone", "acl_phone"]) out[k] = cleanPhone(d[k]);
   if (out.cl_email && !EMAIL_RE.test(out.cl_email)) fail(400, "CL email is not valid");
   if (out.acl_email && !EMAIL_RE.test(out.acl_email)) fail(400, "ACL email is not valid");
   if (out.cl_phone && !validPhone(out.cl_phone)) fail(400, "CL phone must be 10 digits");
@@ -427,11 +437,11 @@ on("POST", "/api/sponsors", ({ db, body }) => {
   const type = t("sponsor_type", 20).toLowerCase();
   if (t("name").length < 2) fail(400, "Enter your full name");
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t("email"))) fail(400, "Enter a valid email address");
-  if (t("phone", 20).replace(/\D/g, "").length < 10) fail(400, "Enter a valid 10-digit phone number");
+  if (!phone10(t("phone", 20))) fail(400, "Enter a valid 10-digit phone number");
   if (!t("company")) fail(400, "Enter your company name");
   if (!SP_TYPES[type]) fail(400, "Choose the type of sponsorship");
   if (t("message", 3000).length < 5) fail(400, "Write a short message about your sponsorship");
-  (db.sponsors ||= []).push({ id: nextId(db, "sponsors"), name: t("name", 120), email: t("email").toLowerCase(), phone: t("phone", 20),
+  (db.sponsors ||= []).push({ id: nextId(db, "sponsors"), name: t("name", 120), email: t("email").toLowerCase(), phone: phone10(t("phone", 20)),
     company: t("company"), sponsor_type: type, message: t("message", 3000), status: "new", note: null,
     notify_status: "not sent: preview", created_at: nowIso(), updated_at: null });
   save();
@@ -494,7 +504,7 @@ on("POST", "/api/rep/login", ({ db, s, body }) => {
 on("POST", "/api/rep/signup", ({ db, body }) => {
   const role = String(body.role || "").toUpperCase() === "ACL" ? "ACL" : "CL";
   const cname = clean(body.college_name, 120), name = clean(body.name, 120);
-  const email = clean(body.email, 160).toLowerCase(), phone = clean(body.phone, 20);
+  const email = clean(body.email, 160).toLowerCase(), phone = cleanPhone(body.phone);
   if (!cname) fail(400, "College name is required");
   if (!name) fail(400, "Your name is required");
   if (!EMAIL_RE.test(email)) fail(400, "A valid email is required");

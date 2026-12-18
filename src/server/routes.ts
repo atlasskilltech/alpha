@@ -90,7 +90,16 @@ const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".split("").filter((ch) => !"0O1IL".includes(ch)).join("");
 
 const clean = (s: unknown, n = 120) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
-const validPhone = (p: unknown) => String(p || "").replace(/\D/g, "").length >= 10;
+/** A phone as its 10 digits (drops spaces, dashes, a +91 / 91 prefix or a leading 0); "" when it is not 10 digits. */
+const phone10 = (p: unknown) => {
+  let d = String(p ?? "").replace(/\D/g, "");
+  if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
+  else if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+  return d.length === 10 ? d : "";
+};
+/** Cleans a phone for saving: its 10 digits, or the raw text (so a check can reject it with a clear message). */
+const cleanPhone = (p: unknown) => phone10(p) || clean(p, 20);
+const validPhone = (p: unknown) => /^\d{10}$/.test(String(p ?? ""));
 const normName = (s: unknown) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
 const truthy = (v: unknown) => Boolean(v) && v !== "0" && v !== "false";
 const tokenUrlsafe = (n = 18) => randomBytes(n).toString("base64url");
@@ -106,7 +115,7 @@ async function newRef() {
 class RegError extends Error { constructor(msg: string, public code = 400) { super(msg); } }
 
 function person(d: Row, label: string, collegeName: string) {
-  const name = clean(d?.name), email = clean(d?.email, 160).toLowerCase(), phone = clean(d?.phone, 20);
+  const name = clean(d?.name), email = clean(d?.email, 160).toLowerCase(), phone = cleanPhone(d?.phone);
   if (!name) throw new RegError(`${label}: name is required`);
   if (!EMAIL_RE.test(email)) throw new RegError(`${label}: a valid email is required`);
   if (!validPhone(phone)) throw new RegError(`${label}: a valid 10-digit phone is required`);
@@ -340,7 +349,7 @@ on("POST", "/api/rep/signup", async (c) => {
   if (throttled(key, 10, 3600)) return json({ error: "Too many sign-ups from this device. Try again later." }, 429);
   const role = String(d.role ?? "").toUpperCase() === "ACL" ? "ACL" : "CL";
   const cname = clean(d.college_name, 120), name = clean(d.name, 120);
-  const email = clean(d.email, 160).toLowerCase(), phone = clean(d.phone, 20);
+  const email = clean(d.email, 160).toLowerCase(), phone = cleanPhone(d.phone);
   if (!cname) return json({ error: "College name is required" }, 400);
   if (!name) return json({ error: "Your name is required" }, 400);
   if (!EMAIL_RE.test(email)) return json({ error: "A valid email is required" }, 400);
@@ -411,7 +420,10 @@ async function prepareRegistration(ev: Row, college: Row, d: Row, opts: { except
     if (!teamName) throw new RegError("Team name is required");
     for (const m of Array.isArray(d.members) ? d.members : []) {
       const nm = clean(m?.name);
-      if (nm) members.push({ name: nm, phone: clean(m?.phone, 20), gender: playerGender(m?.gender) });
+      if (!nm) continue;
+      const ph = cleanPhone(m?.phone);
+      if (ph && !validPhone(ph)) throw new RegError(`${nm}: phone must be 10 digits`);
+      members.push({ name: nm, phone: ph, gender: playerGender(m?.gender) });
     }
     const total = members.length + 1;
     if (!(ev.team_min <= total && total <= ev.team_max)) {
@@ -576,7 +588,7 @@ on("POST", "/api/prnc/signup", async (c) => {
   const key = "prnc-signup:" + c.ip;
   if (throttled(key, 10, 3600)) return json({ error: "Too many registrations from this device. Try again later." }, 429);
   const cname = clean(d.college_name, 120), city = clean(d.city, 80), name = clean(d.name, 120);
-  const email = clean(d.email, 160).toLowerCase(), phone = clean(d.phone, 20);
+  const email = clean(d.email, 160).toLowerCase(), phone = cleanPhone(d.phone);
   if (!cname) return json({ error: "College name is required" }, 400);
   if (!city) return json({ error: "City is required" }, 400);
   if (!name) return json({ error: "Your full name is required" }, 400);
@@ -821,7 +833,7 @@ on("PUT", "/api/admin/prnc/:id", superOnly(async (c) => {
   if (!pr) return json({ error: "PRNC not found" }, 404);
   const d = await c.body();
   const name = "name" in d ? clean(d.name, 120) : pr.name, city = "city" in d ? clean(d.city, 80) : pr.city;
-  const email = "email" in d ? clean(d.email, 160).toLowerCase() : pr.email, phone = "phone" in d ? clean(d.phone, 20) : pr.phone;
+  const email = "email" in d ? clean(d.email, 160).toLowerCase() : pr.email, phone = "phone" in d ? cleanPhone(d.phone) : pr.phone;
   if (!name) return json({ error: "Name is required" }, 400);
   if (!EMAIL_RE.test(email)) return json({ error: "A valid email is required" }, 400);
   if (!validPhone(phone)) return json({ error: "Phone must be 10 digits" }, 400);
@@ -1049,7 +1061,7 @@ function collegeFields(d: Row) {
   const out: Record<string, string> = {};
   for (const k of ["name", "cl_name", "acl_name"]) out[k] = clean(d[k], 120);
   for (const k of ["cl_email", "acl_email"]) out[k] = clean(d[k], 160).toLowerCase();
-  for (const k of ["cl_phone", "acl_phone"]) out[k] = clean(d[k], 20);
+  for (const k of ["cl_phone", "acl_phone"]) out[k] = cleanPhone(d[k]);
   if (out.cl_email && !EMAIL_RE.test(out.cl_email)) throw new RegError("CL email is not valid");
   if (out.acl_email && !EMAIL_RE.test(out.acl_email)) throw new RegError("ACL email is not valid");
   if (out.cl_phone && !validPhone(out.cl_phone)) throw new RegError("CL phone must be 10 digits");
@@ -1622,7 +1634,7 @@ on("POST", "/api/sponsors", async (c) => {
   if (throttled(key, 5, 3600)) return json({ error: "Too many enquiries from this device. Please try again later." }, 429);
   const d = await c.body();
   if (clean(d.website, 50)) return json({ ok: true }); // hidden field: only bots fill it
-  const name = clean(d.name, 120), email = clean(d.email, 160).toLowerCase(), phone = clean(d.phone, 20);
+  const name = clean(d.name, 120), email = clean(d.email, 160).toLowerCase(), phone = cleanPhone(d.phone);
   const company = clean(d.company, 160), type = clean(d.sponsor_type, 20).toLowerCase();
   const message = String(d.message ?? "").replace(/\r\n/g, "\n").trim().slice(0, 3000);
   if (name.length < 2) return json({ error: "Enter your full name" }, 400);
