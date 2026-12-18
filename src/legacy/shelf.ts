@@ -15,7 +15,7 @@ export interface ShelfEvent {
 const SHELVES = [
   { key: "__all__", label: "ALL EVENTS", title: "All Events", tag: "Every arena, one pass", photo: "f1-simulator" },
   { key: "Indoor Sports", label: "INDOOR", title: "Indoor", tag: "Consoles, sims & tables", photo: "valorant" },
-  { key: "Outdoor Sports", label: "OUTDOOR", title: "Outdoor", tag: "Turf, courts & nets", photo: "football" },
+  { key: "Outdoor Sports", label: "OUTDOOR", title: "Outdoor", tag: "Turf, courts & nets", photo: "arena-outdoor" },
 ];
 
 type View = "shelf" | "book" | "list"; // "book" (the old cover card) only in old history entries
