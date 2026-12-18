@@ -14,15 +14,6 @@ import { initFx2 } from "../fx2";
 import { initCountdown } from "../countdown";
 import { media } from "@/lib/media";
 
-const FACES = (
-  <>
-    <i className="face" />
-    <i className="face" />
-    <i className="face" />
-    <i className="face" />
-  </>
-);
-
 /** The original static/index.html, script for script in the same order; the opening screen plays the intro video. */
 export default function HomePage() {
   useLegacy((scope) => {
@@ -96,13 +87,19 @@ export default function HomePage() {
       <section className="cd-wrap" id="countdown" hidden>
         <div className="cd-inner">
           <div className="cd-label">Fest starts in</div>
-          <div className="cd-units">
-            <div className="cd-unit cube-unit"><div className="cube-scene"><div className="cube" data-u="d">{FACES}</div></div><small>DAYS</small></div>
-            <div className="cd-unit cube-unit"><div className="cube-scene"><div className="cube" data-u="h">{FACES}</div></div><small>HOURS</small></div>
-            <div className="cd-unit cube-unit"><div className="cube-scene"><div className="cube" data-u="m">{FACES}</div></div><small>MINUTES</small></div>
-            <div className="cd-unit cube-unit"><div className="cube-scene"><div className="cube" data-u="s">{FACES}</div></div><small>SECONDS</small></div>
+          <div className="cd5-main">
+            <div className="cd5-days"><span className="cd5-big" data-u="d">00</span><span className="cd5-dl">Days<br />to go</span></div>
+            <div className="cd5-side">
+              <div className="cd5-line"><b data-u="h">00</b><div className="cd5-meter"><span>Hours</span><em><i data-bar="h" /></em></div></div>
+              <div className="cd5-line"><b data-u="m">00</b><div className="cd5-meter"><span>Minutes</span><em><i data-bar="m" /></em></div></div>
+              <div className="cd5-line"><b data-u="s">00</b><div className="cd5-meter"><span>Seconds</span><em><i data-bar="s" /></em></div></div>
+            </div>
           </div>
-          <div className="cd-bar"><div className="cd-fill" /></div>
+          <div className="cd5-track">
+            <div className="cd5-ends"><span>Countdown start</span><span className="cd5-date" /></div>
+            <div className="cd5-lane"><i className="cd5-fill" /><i className="cd5-runner" /><i className="cd5-flag" /></div>
+            <div className="cd5-pct" />
+          </div>
           <div className="cd-live" hidden>IT&apos;S ON!</div>
         </div>
       </section>
