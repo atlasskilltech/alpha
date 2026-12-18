@@ -927,3 +927,32 @@ body[data-role="dept"] [data-pin]{display:none!important}
 .ev-settings textarea{width:100%}
 .check-line{display:flex;align-items:center;gap:8px;font-size:.9rem;color:#cfe9ff}
 .check-line input{width:auto;margin:0}
+
+/* Check-in / QR tab (admin): two columns on a computer, one list on a phone */
+.scan-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.scan-col{display:grid;gap:14px;min-width:0}
+.scan-btns{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.scan-manual{display:flex;gap:8px}
+.scan-manual input{flex:1;min-width:0}
+.scan-stats{grid-template-columns:1fr 1fr!important;margin-bottom:0}
+.scan-verdict .verdict{margin-top:0}
+.scan-recent{padding:18px}
+@media (max-width:860px){
+  .scan-grid{display:flex;flex-direction:column;align-items:stretch;gap:14px}
+  .scan-col{display:contents}
+  .scan-cam-card{order:1;padding:18px}
+  .scan-verdict{order:2}
+  .scan-alt{order:3;padding:18px}
+  .scan-stats{order:4}
+  .scan-recent{order:5;padding:14px}
+  .scan-cam-card h3{font-size:1.5rem!important}
+  .scan-help{font-size:.85rem!important;margin:4px 0 12px!important}
+  .scan-box{max-width:none;width:100%;aspect-ratio:1/1;max-height:62vh;border-radius:16px}
+  .scan-box.on::after{left:8%;right:8%}
+  .scan-btns{display:grid;grid-template-columns:2fr 1fr}
+  .scan-btns .btn{padding:15px 12px;font-size:1rem;justify-content:center;text-align:center}
+  .scan-manual .btn{padding:12px 16px}
+  .scan-verdict h3{font-size:1.8rem}
+  .scan-stats .stat{padding:14px}
+  .scan-stats .stat b{font-size:1.8rem}
+}

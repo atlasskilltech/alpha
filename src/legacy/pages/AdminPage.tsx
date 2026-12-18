@@ -102,28 +102,33 @@ export function AdminPage() {
           </section>
 
           <section className="tab hidden" id="tab-scan" style={{ padding: 0 }}>
-            <div className="grid2" style={{ gridTemplateColumns: "1fr 1fr", alignItems: "start" }}>
-              <div className="card panel">
-                <h3 style={h3}>Scan QR at the gate</h3>
-                <p className="muted" style={mutedP}>Point the camera at the participant&apos;s QR. If the camera isn&apos;t available, upload a photo or screenshot of the QR, or paste the code.</p>
-                <div className="scan-box" id="scanBox"><video id="cam" playsInline muted></video><canvas id="cnv" style={{ display: "none" }}></canvas></div>
-                <div style={{ display: "flex", gap: 10, marginTop: 14, flexWrap: "wrap" }}>
-                  <button className="btn btn-primary btn-sm" id="camBtn">Start camera</button>
-                  <button className="btn btn-ghost btn-sm" id="camStop" disabled>Stop</button>
+            {/* On phones the columns melt into one list: camera first, then the result, then the other ways in (alpha.css). */}
+            <div className="scan-grid">
+              <div className="scan-col">
+                <div className="card panel scan-cam-card">
+                  <h3 style={h3}>Scan QR at the gate</h3>
+                  <p className="muted scan-help" style={mutedP}>Point the camera at the participant&apos;s QR. If the camera isn&apos;t available, upload a photo or screenshot of the QR, or paste the code.</p>
+                  <div className="scan-box" id="scanBox"><video id="cam" playsInline muted></video><canvas id="cnv" style={{ display: "none" }}></canvas></div>
+                  <div className="scan-btns">
+                    <button className="btn btn-primary" id="camBtn">Start camera</button>
+                    <button className="btn btn-ghost" id="camStop" disabled>Stop</button>
+                  </div>
                 </div>
-                <div className="field" style={{ marginTop: 18 }}><label>Upload QR image (photo or screenshot)</label>
-                  <input type="file" id="qrFile" accept="image/*" /></div>
-                <div className="field"><label>Or type the ticket code (e.g. ALP-SW5M9G)</label>
-                  <div style={{ display: "flex", gap: 8 }}><input id="manual" placeholder="ALP-SW5M9G, ticket link or QR text" /><button className="btn btn-ghost btn-sm" id="manualBtn">Verify</button></div></div>
+                <div className="card panel scan-alt">
+                  <div className="field"><label>Upload QR image (photo or screenshot)</label>
+                    <input type="file" id="qrFile" accept="image/*" /></div>
+                  <div className="field" style={{ marginBottom: 0 }}><label>Or type the ticket code (e.g. ALP-SW5M9G)</label>
+                    <div className="scan-manual"><input id="manual" placeholder="ALP-SW5M9G, ticket link or QR text" /><button className="btn btn-ghost" id="manualBtn">Verify</button></div></div>
+                </div>
               </div>
-              <div>
-                <div className="stats" style={{ gridTemplateColumns: "1fr 1fr", marginBottom: 14 }}>
+              <div className="scan-col">
+                <div className="stats scan-stats">
                   <div className="card stat"><b id="ciTotal">0</b><span>Total checked in</span></div>
                   <div className="card stat"><b id="ciRate">0%</b><span>of registrations</span></div>
                 </div>
-                <div id="verdict"><div className="card panel muted">Scan a QR to verify entry. Each QR = one event registration.</div></div>
-                <div className="card" style={{ padding: 18, marginTop: 14 }}><div className="section-title" style={{ margin: "0 0 10px", fontSize: "1.2rem" }}>Recent entries</div>
-                  <table className="data"><tbody id="recent"></tbody></table></div>
+                <div id="verdict" className="scan-verdict"><div className="card panel muted">Scan a QR to verify entry. Each QR = one event registration.</div></div>
+                <div className="card scan-recent"><div className="section-title" style={{ margin: "0 0 10px", fontSize: "1.2rem" }}>Recent entries</div>
+                  <div className="tbl-wrap"><table className="data"><tbody id="recent"></tbody></table></div></div>
               </div>
             </div>
           </section>
