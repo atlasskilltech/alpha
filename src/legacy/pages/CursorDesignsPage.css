@@ -1,0 +1,78 @@
+/* /cursor-designs: six options for the custom cursor. Page bits are cux-, designs cu2…cu6 */
+.cux-page .page-head .lead{max-width:740px}
+.cux-note{margin-top:10px;color:#9fd8ff;font-size:.82rem}
+.cux-jump{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0 10px;position:sticky;top:76px;z-index:20;padding:10px 0;
+  background:linear-gradient(180deg,rgba(3,5,10,.92),rgba(3,5,10,.6));backdrop-filter:blur(8px)}
+.cux-jump a{padding:8px 14px;border:1px solid rgba(127,216,255,.3);border-radius:999px;color:#cfe9ff;font-size:.84rem;text-decoration:none;transition:.25s}
+.cux-jump a b{color:var(--cyan);margin-right:4px}
+.cux-jump a:hover{border-color:var(--cyan);background:rgba(56,225,255,.08)}
+.cux-sec{padding:60px 0 30px;border-bottom:1px solid rgba(127,216,255,.1);scroll-margin-top:130px}
+.cux-sec-head{display:flex;gap:18px;align-items:flex-start;margin-bottom:28px}
+.cux-sec-head h2{font-size:clamp(1.8rem,4vw,2.6rem);color:#fff}
+.cux-sec-head p{margin-top:6px;max-width:640px}
+.cux-no{font-family:var(--display);font-size:3.2rem;line-height:.9;color:transparent;-webkit-text-stroke:1.5px var(--cyan);opacity:.8}
+
+.cux-zone{position:relative;height:340px;border-radius:24px;overflow:hidden;cursor:none;
+  background:radial-gradient(120% 90% at 50% 0%,rgba(47,123,255,.14),transparent 60%),#050913;border:1px solid rgba(127,216,255,.12);
+  background-image:radial-gradient(120% 90% at 50% 0%,rgba(47,123,255,.14),transparent 60%),
+    linear-gradient(rgba(127,216,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(127,216,255,.04) 1px,transparent 1px);
+  background-size:auto,40px 40px,40px 40px}
+.cux-zone *{cursor:none!important}
+.cux-demo{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:20px}
+.cux-hint{font-size:.72rem;letter-spacing:.26em;text-transform:uppercase;color:var(--muted)}
+.cux-row{display:flex;flex-wrap:wrap;gap:22px;align-items:center;justify-content:center}
+.cux-link{color:#7fd8ff;font-weight:600;text-decoration:none}
+.cux-card{display:grid;gap:2px;padding:16px 28px;border-radius:16px;border:1px solid rgba(127,216,255,.25);background:rgba(12,18,32,.8);text-align:center}
+.cux-card b{font-family:var(--display);font-weight:400;font-size:1.4rem;color:#fff;letter-spacing:.03em}
+.cux-card small{color:var(--muted)}
+.cux-layer{position:absolute;inset:0;pointer-events:none}
+.cux-layer>*{position:absolute;left:0;top:0;will-change:transform;opacity:0;transition:opacity .25s}
+.cux-canvas{width:100%;height:100%;opacity:1!important}
+
+/* 2. target lock */
+.cu2{border-radius:4px;transition:opacity .25s}
+.cu2 i{position:absolute;width:10px;height:10px;border:2px solid #38e1ff;filter:drop-shadow(0 0 6px #38e1ff);transition:border-color .2s}
+.cu2 .tl{left:0;top:0;border-right:0;border-bottom:0}.cu2 .tr{right:0;top:0;border-left:0;border-bottom:0}
+.cu2 .bl{left:0;bottom:0;border-right:0;border-top:0}.cu2 .br{right:0;bottom:0;border-left:0;border-top:0}
+.cu2.on i{border-color:#ff4d6d;filter:drop-shadow(0 0 8px #ff4d6d);width:14px;height:14px}
+.cu2-tag{position:absolute;left:0;top:-20px;font:700 .62rem var(--body);letter-spacing:.22em;color:#ff4d6d;transition:opacity .2s}
+.cu2-dot{width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:#fff;box-shadow:0 0 8px #38e1ff}
+.cu2-dot::before,.cu2-dot::after{content:"";position:absolute;background:rgba(255,255,255,.7)}
+.cu2-dot::before{left:-9px;right:-9px;top:1.5px;height:1px;-webkit-mask:linear-gradient(90deg,#000 30%,transparent 30% 70%,#000 70%);mask:linear-gradient(90deg,#000 30%,transparent 30% 70%,#000 70%)}
+.cu2-dot::after{top:-9px;bottom:-9px;left:1.5px;width:1px;-webkit-mask:linear-gradient(#000 30%,transparent 30% 70%,#000 70%);mask:linear-gradient(#000 30%,transparent 30% 70%,#000 70%)}
+
+/* 3. ink blob */
+.cu3{width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:#fff;mix-blend-mode:difference;display:grid;place-items:center}
+.cu3 span{font:700 3px var(--body);letter-spacing:.06em;text-transform:uppercase;color:#000;opacity:0;transition:opacity .2s}
+.cu3.on span{opacity:1}
+.cu3-dot{width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#38e1ff;box-shadow:0 0 10px #38e1ff}
+
+/* 4. match ball */
+.cu4{width:30px;height:30px;margin:-15px 0 0 -15px}
+.cu4-ball{width:100%;height:100%;filter:drop-shadow(0 6px 10px rgba(0,0,0,.5))}
+.cu4-ball svg{width:100%;height:100%;display:block}
+.cu4.on .cu4-ball{filter:drop-shadow(0 0 12px #38e1ff) drop-shadow(0 6px 10px rgba(0,0,0,.5))}
+.cu4-ripple{width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:2px solid #38e1ff;opacity:1!important;
+  animation:cu4Rip .65s ease-out forwards}
+@keyframes cu4Rip{to{transform:scale(4.5);opacity:0;border-width:1px}}
+
+/* 5. spark ring */
+.cu5{width:38px;height:38px;margin:-19px 0 0 -19px;border-radius:50%;border:1.5px solid rgba(127,216,255,.8);
+  box-shadow:0 0 14px rgba(56,225,255,.35);transition:width .25s,height .25s,margin .25s,border-color .25s,opacity .25s}
+.cu5::before{content:"";position:absolute;inset:-2px;border-radius:50%;padding:3px;opacity:0;transition:opacity .25s;
+  background:conic-gradient(#38e1ff,#2f7bff,#8b6cff,#2ee5c4,#38e1ff);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;
+  animation:cu5Spin 1.6s linear infinite}
+.cu5.on{width:62px;height:62px;margin:-31px 0 0 -31px;border-color:transparent}
+.cu5.on::before{opacity:1}
+@keyframes cu5Spin{to{transform:rotate(1turn)}}
+.cu5-dot{width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:#fff;box-shadow:0 0 10px #38e1ff}
+
+/* 6. speed arrow (tip at the pointer) */
+.cu6{width:24px;height:28px;margin:-2px 0 0 -2px;transform-origin:2px 2px}
+.cu6 svg{width:100%;height:100%;display:block;overflow:visible}
+.cu6 path{fill:#0b1530;stroke:#38e1ff;stroke-width:2;stroke-linejoin:round;filter:drop-shadow(0 0 6px rgba(56,225,255,.8));transition:fill .2s}
+.cu6.on path{fill:#38e1ff;stroke:#fff}
+
+@media (max-width:640px){.cux-zone{height:300px}.cux-jump{position:static;flex-wrap:nowrap;overflow-x:auto}.cux-jump a{white-space:nowrap}}
+@media (hover:none){.cux-zone,.cux-zone *{cursor:auto!important}}
