@@ -11,7 +11,7 @@ export const FAMILIES: Family[] = [
     "table-tennis-mens-singles": "Men's Singles", "table-tennis-womens-singles": "Women's Singles",
     "table-tennis-doubles": "Doubles (Men's / Women's / Mixed)" } },
   { key: "beyond-the-boundary", name: "Beyond the Boundary", sport: "Cricket", cats: {
-    "cricket-9v9": "9v9", "cricket-11v11": "11v11", "cricket-six-a-side": "Six-a-Side (6v6)" } },
+    "cricket-9v9": "9v9" } },
   { key: "atlas-champions-league", name: "ATLAS Champions League", sport: "Football", cats: {
     "football-girls": "Girls (5-a-side)", "football-boys": "Boys (9-a-side)" } },
   { key: "rally-royale", name: "Rally Royale", sport: "Padel", cats: {

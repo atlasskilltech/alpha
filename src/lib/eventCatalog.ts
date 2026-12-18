@@ -165,23 +165,6 @@ export const EVENT_CATALOG: CatalogEvent[] = [
     rules: CRICKET(9),
   },
   {
-    slug: "cricket-11v11", name: "Beyond the Boundary (11v11)", sport: "Turf Cricket",
-    group: OUT, kind: "team", team_min: 11, team_max: 11, capacity: 0, gender: "open", one_per_college: false,
-    rules: CRICKET(11),
-  },
-  {
-    slug: "cricket-six-a-side", name: "Six-a-Side", sport: "Six-a-Side Cricket",
-    group: OUT, kind: "team", team_min: 6, team_max: 6, capacity: 16, gender: "open", one_per_college: false,
-    rules: R(
-      "Each team must consist of exactly 6 players; maximum of 16 teams in a straight knockout format (15 matches total across Round of 16, Quarter-finals, Semi-finals, and Grand Finale).",
-      "Each innings consists of 5 overs, with a strict time limit of 15 minutes per match (7.5 minutes per innings).",
-      "Teams must report by 9:00 AM, attend a mandatory briefing from 9:30 AM – 9:50 AM, and matches begin sharp at 10:00 AM.",
-      "Special Rule: The player who has not bowled must open the batting.",
-      "In case of a tie, the winner is decided via a Super Over (subject to organisers' time arrangements).",
-      "Umpire's decision is final; all participants must maintain sportsmanship and discipline.",
-    ),
-  },
-  {
     slug: "football-girls", name: "ATLAS Champions League (Girls)", sport: "Football — Female (Girls' 5-a-side)",
     group: OUT, kind: "team", team_min: 5, team_max: 8, capacity: 12, gender: "female", one_per_college: true,
     rules: R(FOOTBALL_ENTRY,
