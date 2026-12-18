@@ -16,6 +16,7 @@ import { prncCodeEmail, prncSummaryEmail } from "./prncEmail";
 import { pinEmail, sponsorTeamEmail, ticketLinksEmail } from "./siteEmails";
 import { checkPassword, hashPassword } from "./password";
 import { readSession, sessionCookie, type SessionData } from "./session";
+import { pushSheetTabs, scheduleSheetTabs } from "./sheetTabs";
 import { galleryItems, galleryKind, galleryType, readGalleryLocal, removeGalleryFile, saveGallery, storeGalleryFile } from "./gallery";
 import { isTileSize, type GalleryItem } from "@/lib/gallery";
 import { extOf, findTrack, MUSIC_EXT, readLocal, contentType, removeTrack, secureFilename, storeTrack, trackUrl, tracks } from "./music";
@@ -43,6 +44,10 @@ function on(method: string, path: string, fn: Handler) {
   ROUTES.push({ method, re, keys, fn });
 }
 
+// changes that alter the Google Sheet's Dashboard / Scoring / College Records / Colleges tabs
+const SHEET_TRIGGER = /^\/api\/(rep|prnc|admin|checkin|scan)\b/;
+const SHEET_SKIP = /\/(login|logout|forgot|music|gallery|content|countdown|access|sponsors|sheet|users|password|outbox|resend)/;
+
 export async function handle(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
@@ -66,6 +71,7 @@ export async function handle(req: Request): Promise<Response> {
   try {
     c.s = await readSession(req);
     const res = await route.fn(c);
+    if (req.method !== "GET" && res.status < 400 && SHEET_TRIGGER.test(path) && !SHEET_SKIP.test(path)) scheduleSheetTabs();
     if (c.dirty) res.headers.append("Set-Cookie", await sessionCookie(c.s, req));
     return res;
   } catch (e) {
@@ -939,6 +945,7 @@ on("GET", "/api/admin/stats", admin(async () => {
     events: perEvent,
     sheet_webhook: await getSetting("sheet_webhook"),
     sheet_last_status: await getSetting("sheet_last_status", "Not synced yet"),
+    sheet_tabs_status: await getSetting("sheet_tabs_status", "Not updated yet"),
   });
 }));
 
@@ -1248,7 +1255,8 @@ on("POST", "/api/admin/sheet/sync", tab("sheet")(async () => {
   if (!(await getSetting("sheet_webhook"))) return json({ error: "Save the Google Sheet webhook URL first" }, 400);
   const rows = (await q(REG_SQL + " ORDER BY r.created_at")).map(sheetRow);
   for (let i = 0; i < rows.length; i += 200) await pushSheet({ action: "upsert", rows: rows.slice(i, i + 200) });
-  return json({ ok: true, sent: rows.length, note: "Sync running in background. Check status in a few seconds." });
+  later(() => pushSheetTabs());
+  return json({ ok: true, sent: rows.length, note: "Sync running in background (Registrations, Dashboard, Scoring, College Records, Colleges). Check status in a few seconds." });
 }));
 
 const csvCell = (v: unknown) => { const s = v === null || v === undefined ? "" : String(v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };

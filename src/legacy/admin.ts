@@ -10,7 +10,8 @@ import { TILE_SIZES } from "@/lib/gallery";
 import { exportTable, type Cell } from "@/lib/exportTable";
 import { api, esc, eventTags, kindLabel, rulesHtml, Scope, toast } from "./common";
 
-const APPS_SCRIPT = `// ALPHA registrations -> Google Sheet (paste into Extensions > Apps Script)
+const APPS_SCRIPT = `// ALPHA -> Google Sheet (paste into Extensions > Apps Script). Version 2: Registrations + Dashboard, Scoring,
+// College Records and Colleges tabs, kept up to date by the website.
 const SHEET_NAME = 'Registrations';
 const KEY_COL = 'Ref';
 
@@ -22,8 +23,9 @@ function doPost(e) {
     const sh = getSheet_();
     if (body.action === 'upsert') body.rows.forEach(r => upsert_(sh, r));
     if (body.action === 'delete') body.refs.forEach(ref => removeRow_(sh, ref));
+    if (body.action === 'tabs') body.tabs.forEach(t => writeTab_(t, body.updated));
     SpreadsheetApp.flush();
-    return json_({ ok: true, count: body.rows ? body.rows.length : (body.refs ? body.refs.length : 0) });
+    return json_({ ok: true, tabs: body.tabs ? body.tabs.length : 0, count: body.rows ? body.rows.length : (body.refs ? body.refs.length : 0) });
   } catch (err) {
     return json_({ ok: false, error: String(err) });
   } finally {
@@ -64,6 +66,19 @@ function upsert_(sh, row) {
   const existing = map[row[KEY_COL]];
   if (existing) sh.getRange(existing, 1, 1, values.length).setValues([values]);
   else sh.appendRow(values);
+}
+
+// a whole tab (Dashboard, Scoring, College Records, Colleges), rewritten each time
+function writeTab_(t, updated) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(t.name);
+  if (!sh) sh = ss.insertSheet(t.name);
+  sh.clearContents();
+  const values = [t.headers].concat(t.rows);
+  sh.getRange(1, 1, values.length, t.headers.length).setValues(values);
+  sh.setFrozenRows(1);
+  sh.getRange(1, 1, 1, t.headers.length).setFontWeight('bold').setBackground('#0b1b3f').setFontColor('#ffffff');
+  sh.getRange(1, t.headers.length + 2).setValue('Updated: ' + (updated || new Date().toISOString())).setFontColor('#888888');
 }
 
 function removeRow_(sh, ref) {
@@ -423,7 +438,6 @@ export function initAdmin(scope: Scope) {
   async function loadScan() {
     const s = await api("/api/admin/stats");
     if (!alive) return;
-    DASH_EVENTS = s.events;
     $("#ciTotal").textContent = s.checked_in;
     $("#ciRate").textContent = s.total_registrations ? Math.round(100 * s.checked_in / s.total_registrations) + "%" : "0%";
     const regs: any[] = await api("/api/admin/registrations");
@@ -750,9 +764,8 @@ export function initAdmin(scope: Scope) {
   async function loadSheet() {
     const s = await api("/api/admin/stats");
     if (!alive) return;
-    DASH_EVENTS = s.events;
     $<HTMLInputElement>("#sheetUrl").value = s.sheet_webhook || "";
-    $("#sheetStatus").textContent = "Last sync: " + s.sheet_last_status;
+    $("#sheetStatus").innerHTML = `Registrations tab: ${esc(s.sheet_last_status)}<br>Dashboard / Scoring / College Records / Colleges tabs: ${esc(s.sheet_tabs_status || "Not updated yet")}`;
   }
   scope.on($("#sheetSave"), "click", async () => {
     try { await api("/api/admin/sheet", { body: { url: $<HTMLInputElement>("#sheetUrl").value.trim() } }); toast("Sheet URL saved"); }

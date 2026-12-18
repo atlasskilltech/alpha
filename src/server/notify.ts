@@ -132,21 +132,27 @@ export function sheetRow(r: Row): Record<string, unknown> {
   };
 }
 
-export async function pushSheet(payload: unknown) {
+/** Posts to the sheet's Apps Script now and records the result ("tabs": the Dashboard / Scoring / … tabs). */
+export async function pushSheetNow(payload: unknown, kind: "rows" | "tabs" = "rows") {
   const url = await getSetting("sheet_webhook");
   if (!url) return;
-  later(async () => {
-    let status: string;
-    try {
-      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload), signal: AbortSignal.timeout(25000) });
-      const text = await res.text();
-      status = res.status < 400 && text.replace(/ /g, "").includes('"ok":true') ? "ok" : "sent (no confirmation from script)";
-    } catch (e) {
-      status = `failed: ${(e as Error).message || e}`;
-    }
-    await setSetting("sheet_last_status", `${nowIso()} - ${status}`);
-  });
+  let status: string;
+  try {
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload), signal: AbortSignal.timeout(kind === "tabs" ? 60000 : 25000) });
+    const text = (await res.text()).replace(/ /g, "");
+    if (res.status >= 400 || !text.includes('"ok":true')) status = kind === "tabs" && text.includes('"ok":false') ? `failed: ${text.slice(0, 160)}` : "sent (no confirmation from script)";
+    else if (kind === "tabs" && !text.includes('"tabs":')) status = "not updated: the sheet has the old script. Paste the new script and deploy a new version.";
+    else status = "ok";
+  } catch (e) {
+    status = `failed: ${(e as Error).message || e}`;
+  }
+  await setSetting(kind === "tabs" ? "sheet_tabs_status" : "sheet_last_status", `${nowIso()} - ${status}`);
+}
+
+export async function pushSheet(payload: unknown) {
+  if (!(await getSetting("sheet_webhook"))) return;
+  later(() => pushSheetNow(payload));
 }
 
 export async function pushRegistration(regId: number) {
