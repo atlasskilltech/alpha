@@ -6,7 +6,6 @@ import { initIntroVideo } from "../introVideo";
 import { initHeroTitle } from "../heroTitle";
 import "./HomeIntroVideo.css";
 import "./HomeHeroTitle.css";
-import { initCursor } from "../cursor";
 import { initShelf } from "../shelf";
 import { initHome } from "../home";
 import { initFx } from "../fx";
@@ -19,7 +18,6 @@ export default function HomePage() {
   useLegacy((scope) => {
     initCommon(scope);
     initIntroVideo(scope);
-    initCursor(scope);
     const renderShelf = initShelf(scope);
     initHome(scope, renderShelf);
     initHeroTitle(scope);

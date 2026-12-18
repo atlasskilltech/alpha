@@ -568,11 +568,22 @@ body.intro-on{overflow:hidden}
    ===================================================================== */
 .cursor-glow{display:none!important}
 body.has-cursor,body.has-cursor *{cursor:none!important}
-.cur-dot{position:fixed;left:0;top:0;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#fff;box-shadow:0 0 12px #38e1ff,0 0 4px #fff;pointer-events:none;z-index:9999;opacity:0;transition:opacity .3s}
-.cur-ring{position:fixed;left:0;top:0;width:38px;height:38px;margin:-19px 0 0 -19px;border-radius:50%;border:1.5px solid rgba(56,225,255,.85);box-shadow:0 0 16px rgba(56,225,255,.45),inset 0 0 10px rgba(56,225,255,.2);pointer-events:none;z-index:9998;opacity:0;transition:width .3s,height .3s,margin .3s,background .3s,border-color .3s,opacity .3s}
-.cur-ring.hot{width:74px;height:74px;margin:-37px 0 0 -37px;background:rgba(56,225,255,.1);border-color:#fff}
-.cur-spark{position:fixed;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-radius:50%;background:#7fd8ff;box-shadow:0 0 10px #38e1ff;pointer-events:none;z-index:9997;animation:spark .65s ease-out forwards}
-@keyframes spark{to{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.2)}}
+body.has-cursor input:not([type=submit]):not([type=button]):not([type=checkbox]):not([type=radio]),body.has-cursor textarea,body.has-cursor [contenteditable=true]{cursor:text!important}
+/* target lock: corner brackets that follow the mouse and lock onto links, buttons and cards */
+.cur-lock{position:fixed;left:0;top:0;width:36px;height:36px;pointer-events:none;z-index:9999;opacity:0;transition:opacity .25s;will-change:transform}
+.cur-lock i{position:absolute;width:10px;height:10px;border:2px solid #38e1ff;filter:drop-shadow(0 0 6px #38e1ff);transition:border-color .2s,width .2s,height .2s}
+.cur-lock .tl{left:0;top:0;border-right:0;border-bottom:0}.cur-lock .tr{right:0;top:0;border-left:0;border-bottom:0}
+.cur-lock .bl{left:0;bottom:0;border-right:0;border-top:0}.cur-lock .br{right:0;bottom:0;border-left:0;border-top:0}
+.cur-lock b{position:absolute;left:0;top:-20px;font:700 .62rem var(--body);letter-spacing:.22em;color:#ff4d6d;text-shadow:0 0 8px rgba(255,77,109,.6);opacity:0;transition:opacity .2s;white-space:nowrap}
+.cur-lock.on i{border-color:#ff4d6d;filter:drop-shadow(0 0 8px #ff4d6d);width:14px;height:14px}
+.cur-lock.on b{opacity:1}
+.cur-lock.hit i{animation:curHit .3s ease-out}
+@keyframes curHit{50%{width:4px;height:4px;border-color:#fff}}
+.cur-cross{position:fixed;left:0;top:0;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:#fff;box-shadow:0 0 8px #38e1ff;pointer-events:none;z-index:10000;opacity:0;transition:opacity .25s;will-change:transform}
+.cur-cross::before,.cur-cross::after{content:"";position:absolute;background:rgba(255,255,255,.75)}
+.cur-cross::before{left:-9px;right:-9px;top:1.5px;height:1px;-webkit-mask:linear-gradient(90deg,#000 30%,transparent 30% 70%,#000 70%);mask:linear-gradient(90deg,#000 30%,transparent 30% 70%,#000 70%)}
+.cur-cross::after{top:-9px;bottom:-9px;left:1.5px;width:1px;-webkit-mask:linear-gradient(#000 30%,transparent 30% 70%,#000 70%);mask:linear-gradient(#000 30%,transparent 30% 70%,#000 70%)}
+@media (prefers-reduced-motion:reduce){.cur-lock.hit i{animation:none}}
 
 /* =====================================================================
    EVENTS AS A BOOKSHELF (shelf.js)
@@ -794,7 +805,6 @@ body.has-cursor,body.has-cursor *{cursor:none!important}
 /* smoothness: no blur on every card, no layout animation, GPU layers for moving parts */
 .card{backdrop-filter:none;-webkit-backdrop-filter:none}
 .music-btn{backdrop-filter:none;-webkit-backdrop-filter:none}
-.cur-dot,.cur-ring,.cur-spark{will-change:transform}
 .shelf-row{transition:none;transform:none}
 .spine-wrap,.spine-body,.spine,.tape,.book,.cover,.take-field{will-change:transform}
 .spine-wrap,.spine-body,.tape{backface-visibility:hidden}
@@ -807,8 +817,6 @@ body.has-cursor,body.has-cursor *{cursor:none!important}
 .cel{animation-name:celInSolid}
 @keyframes celInSolid{from{opacity:0}to{opacity:1}}
 .shelf-row{transform:none}
-.cur-canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:9997}
-.cur-spark{display:none}
 /* first screen: crisp letters with a softer glow; no cursor over the intro */
 .i-word span{text-shadow:0 0 14px rgba(56,225,255,.55),0 0 34px rgba(47,123,255,.32)}
 

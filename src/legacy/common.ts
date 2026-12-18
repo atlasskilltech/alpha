@@ -7,6 +7,7 @@ import qrcode from "qrcode-generator";
 import { legacyApi } from "@/lib/api";
 import { genderTag } from "@/lib/eventRules";
 import { cardRules, type EventCard } from "@/lib/eventFamilies";
+import { initCursor } from "./cursor";
 
 export const api = legacyApi;
 export type Cleanup = () => void;
@@ -176,6 +177,7 @@ export async function loadCms() {
 /** What common.js did on DOMContentLoaded for every page. */
 export function initCommon(scope: Scope) {
   initNav(scope);
+  initCursor(scope);
   initRepNav();
   loadCms();
 }
