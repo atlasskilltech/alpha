@@ -2,7 +2,7 @@
  * "Pick your arena": a 3D carousel of three arenas (All Events, Indoor, Outdoor; design 02 on /arena-designs).
  * The front card opens that arena's event cards straight away; a side card turns to the front.
  */
-import { esc, cardRulesButton, cardTagsHtml, showCardRules, statusPill, Scope } from "./common";
+import { esc, cardRulesButton, showCardRules, statusPill, Scope } from "./common";
 import { eventCards, type EventCard } from "@/lib/eventFamilies";
 import { sportOf, eventPhoto, eventScene } from "./eventArt";
 import { media } from "@/lib/media";
@@ -47,7 +47,7 @@ export function initShelf(scope: Scope) {
     view = v; group = (st && st.g) || group; render();
   });
 
-  // one card per event; an event with categories (e.g. Spin and Smash) lists them and the form asks which one
+  // one card per event: name, sport, Rules, and Register when open (else its status); the form asks for the category
   function tape(c: EventCard<ShelfEvent>, i: number) {
     const open = c.reg_status === "open";
     const sport = sportOf(c.cats[0].ev), photo = eventPhoto(sport);
@@ -56,8 +56,7 @@ export function initShelf(scope: Scope) {
       <h3 class="tape-name">${esc(c.name)}</h3>
       ${c.sport ? `<p class="tape-sport">${esc(c.sport)}</p>` : ""}
       ${eventScene(sport)}
-      ${cardTagsHtml(c)}
-      <div class="tape-foot">${statusPill(c)}<span class="tape-actions">${cardRulesButton(c)}${open ? `<a class="btn btn-primary btn-sm" href="/rep/register?e=${encodeURIComponent(c.key)}">Register</a>` : ""}</span></div>
+      <div class="tape-foot">${open ? "" : statusPill(c)}<span class="tape-actions">${cardRulesButton(c)}${open ? `<a class="btn btn-primary btn-sm" href="/rep/register?e=${encodeURIComponent(c.key)}">Register</a>` : ""}</span></div>
     </article>`;
   }
 
