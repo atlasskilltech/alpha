@@ -651,6 +651,23 @@ on("PUT", "/api/admin/idcheck/:token", ({ db, s, body, params }) => {
   return { ok: true, check: idAdmin(ck!) };
 }, "admin");
 
+// AI key (preview: kept in the browser, never used: the preview has no AI)
+const aiState = (db: DB) => { const k = db.settings.ai_api_key || ""; const provider = k.startsWith("sk-ant-") ? "claude" : "gemini";
+  return { source: k ? "admin" : "none", provider: k ? provider : "", model: k ? db.settings.ai_model || (provider === "claude" ? "claude-opus-5-5" : "gemini-2.5-flash") : "",
+    masked: k ? `${k.slice(0, 4)}…${k.slice(-4)}` : "", last: db.settings.ai_last_status || "" }; };
+on("GET", "/api/admin/ai", ({ db }) => aiState(db), "admin");
+on("PUT", "/api/admin/ai", ({ db, body }) => {
+  if (body.clear === true) db.settings.ai_api_key = "";
+  else if (typeof body.key === "string" && body.key.trim()) {
+    if (!/^[\x21-\x7e]{20,}$/.test(body.key.trim())) fail(400, "That doesn't look like an API key. Paste the whole key.");
+    db.settings.ai_api_key = body.key.trim();
+  }
+  if (typeof body.model === "string") db.settings.ai_model = body.model.trim().replace(/[^\w.:-]/g, "").slice(0, 80);
+  save();
+  return aiState(db);
+}, "super");
+on("POST", "/api/admin/ai/test", ({ db }) => ({ ok: false, message: db.settings.ai_api_key ? "The preview can't call the AI. Test on the live site." : "No AI key saved yet.", ...aiState(db) }), "super");
+
 // admin auth
 on("POST", "/api/admin/login", ({ db, s, body }) => {
   const pw = String(body.password ?? "");

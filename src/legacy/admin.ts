@@ -1171,6 +1171,7 @@ export function initAdmin(scope: Scope) {
       && (!q || [r.name, r.college, r.event, r.ref, r.team, r.prnc_code, r.email, r.phone].join(" ").toLowerCase().includes(q)));
   }
   async function loadVerify() {
+    loadAi();
     const d = await api("/api/admin/verification");
     if (!alive) return;
     VF = d.rows;
@@ -1212,6 +1213,39 @@ export function initAdmin(scope: Scope) {
       try { await api(`/api/admin/idcheck/${encodeURIComponent(set.dataset.t!)}`, { method: "PUT", body: { status, note } }); toast(status === "approved" ? "Approved" : "Rejected"); loadVerify(); }
       catch (err: any) { toast(err.message, "err"); }
     }
+  });
+  /** AI key panel: the Super Admin pastes a Gemini (or Claude) key; only a masked form comes back. */
+  function paintAi(a: any, msg = "", ok?: boolean) {
+    const name = a.provider === "claude" ? "Claude" : "Gemini";
+    $("#aiState").innerHTML = a.source === "none"
+      ? '<span class="pill vf-pending">No key</span> IDs are saved as Pending for a manual check.'
+      : `<span class="pill vf-approved">On</span> ${esc(name)} · ${esc(a.model)} · key ${esc(a.masked)}${a.source === "env" ? " (from the server .env)" : ""}`;
+    const last = a.last ? `Last AI call: ${esc(a.last)}` : "";
+    $("#aiMsg").innerHTML = msg ? `<span style="color:${ok ? "#34d399" : "#f87171"}">${esc(msg)}</span>${last ? "<br>" + last : ""}` : last;
+    const model = $<HTMLInputElement>("#aiModel");
+    if (model && document.activeElement !== model && a.model) model.value = a.model;
+  }
+  async function loadAi() {
+    try { const a = await api("/api/admin/ai"); if (alive) paintAi(a); } catch { /* tab not allowed */ }
+  }
+  scope.on($("#aiSave"), "click", async () => {
+    const key = $<HTMLInputElement>("#aiKey").value.trim(), model = $<HTMLInputElement>("#aiModel").value.trim();
+    try {
+      const a = await api("/api/admin/ai", { method: "PUT", body: { key, model } });
+      $<HTMLInputElement>("#aiKey").value = "";
+      paintAi(a, key ? "Key saved. Press Test to check it." : "Saved.", true); toast("AI settings saved");
+    } catch (err: any) { toast(err.message, "err"); }
+  });
+  scope.on($("#aiTest"), "click", async () => {
+    const b = $<HTMLButtonElement>("#aiTest"); b.disabled = true; b.textContent = "Testing…";
+    try { const a = await api("/api/admin/ai/test", { method: "POST", body: {} }); paintAi(a, a.message, a.ok); }
+    catch (err: any) { toast(err.message, "err"); }
+    finally { b.disabled = false; b.textContent = "Test"; }
+  });
+  scope.on($("#aiClear"), "click", async () => {
+    if (!confirm("Remove the saved AI key? New uploads will be Pending until a key is added.")) return;
+    try { paintAi(await api("/api/admin/ai", { method: "PUT", body: { clear: true } }), "Key removed.", true); }
+    catch (err: any) { toast(err.message, "err"); }
   });
   /** Both documents side by side (served only to the admin). */
   function showIds(r: any) {
