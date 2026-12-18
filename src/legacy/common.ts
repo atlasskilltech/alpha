@@ -33,7 +33,7 @@ export class Scope {
   dispose() { this.fns.splice(0).reverse().forEach((f) => { try { f(); } catch { /* ignore */ } }); }
 }
 
-export function toast(msg: string, type = "ok") {
+export function toast(msg: string, type = "ok", ms = 3400) {
   let t = document.querySelector<HTMLDivElement & { _h?: ReturnType<typeof setTimeout> }>(".toast");
   if (!t) { t = document.createElement("div"); t.className = "toast"; document.body.appendChild(t); }
   t.className = "toast " + type;
@@ -41,7 +41,7 @@ export function toast(msg: string, type = "ok") {
   const el = t;
   requestAnimationFrame(() => el.classList.add("show"));
   clearTimeout(el._h);
-  el._h = setTimeout(() => el.classList.remove("show"), 3400);
+  el._h = setTimeout(() => el.classList.remove("show"), ms);
 }
 
 export function esc(s: unknown) {

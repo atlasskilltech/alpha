@@ -72,11 +72,15 @@ export function initRep(scope: Scope) {
         role: $in("#sRole").value,
         name: $in("#sName").value.trim(), email: $in("#sEmail").value.trim(), phone: $in("#sPhone").value.trim(),
       } });
-      const pinBox = "";   // PINs are issued only by the fest office, never shown here
-      $("#signupMsg").innerHTML = `<div class="okbox">${esc(r.message)}</div>${pinBox}
-        <button type="button" class="btn btn-primary btn-sm" style="margin-top:12px" id="goLogin">Go to log in</button>`;
-      $("#goLogin").onclick = () => document.querySelector<HTMLElement>('[data-auth="login"]')!.click();
+      // success: a notification, then straight to the Log in tab with the email filled in
+      const email = $in("#sEmail").value.trim();
+      $("#signupMsg").innerHTML = "";
+      toast(r.message, "ok", 8000);
+      document.querySelector<HTMLElement>('[data-auth="login"]')!.click();
+      $in("#lEmail").value = email;
+      $in("#lPin").focus();
       $<HTMLFormElement>("#signupForm").reset();
+      document.querySelector<HTMLElement>('[data-role="CL"]')?.click();
     } catch (err: any) { flash("#signupMsg", err.message); }
     finally { btn.disabled = false; btn.textContent = "Register my college"; }
   });
