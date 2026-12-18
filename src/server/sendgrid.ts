@@ -15,12 +15,13 @@ function sender() {
 export interface MailAttachment { filename: string; content: Buffer; type?: string }
 
 export async function sendgridMail(m: {
-  to: string[]; subject: string; text: string; html?: string; replyTo?: { email: string; name?: string }; attachments?: MailAttachment[];
+  to: string[]; bcc?: string[]; subject: string; text: string; html?: string; replyTo?: { email: string; name?: string }; attachments?: MailAttachment[];
 }) {
   const key = process.env.SENDGRID_API_KEY;
   if (!key) throw new Error("SENDGRID_API_KEY is not set");
   const body = {
-    personalizations: [{ to: m.to.map((email) => ({ email })) }],
+    personalizations: [{ to: m.to.map((email) => ({ email })),
+      ...(m.bcc?.filter((b) => !m.to.includes(b)).length ? { bcc: m.bcc.filter((b) => !m.to.includes(b)).map((email) => ({ email })) } : {}) }],
     from: { email: sender(), name: process.env.SENDGRID_FROM_NAME || process.env.FEST_NAME || "ALPHA Sports Fest" },
     ...(m.replyTo ? { reply_to: m.replyTo } : {}),
     subject: m.subject,

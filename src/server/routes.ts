@@ -7,12 +7,13 @@ import { getSetting, nowIso, one, q, run, setSetting, type Row } from "./db";
 import { checkGenders, cleanRules, playerGender } from "@/lib/eventRules";
 import { EVENT_CATALOG, catalogEvent } from "@/lib/eventCatalog";
 import {
-  cfg, emailLater, getChannels, later, notifyMap, parseMembers, pushRegistration, pushSheet, queueConfirmation, REG_SQL,
+  cfg, emailLater, getChannels, pinCopyTo, later, notifyMap, parseMembers, pushRegistration, pushSheet, queueConfirmation, REG_SQL,
   SHEET_HEADERS, sheetRow,
 } from "./notify";
 import { sendgridMail, sendgridReady } from "./sendgrid";
 import { sponsorConfirmation } from "./sponsorEmail";
 import { prncCodeEmail, prncSummaryEmail } from "./prncEmail";
+import { pinEmail, sponsorTeamEmail, ticketLinksEmail } from "./siteEmails";
 import { checkPassword, hashPassword } from "./password";
 import { readSession, sessionCookie, type SessionData } from "./session";
 import { extOf, findTrack, MUSIC_EXT, readLocal, contentType, removeTrack, secureFilename, storeTrack, trackUrl, tracks } from "./music";
@@ -253,9 +254,8 @@ on("POST", "/api/tickets/send-links", async (c) => {
   if (!cfg.emailOn) return json({ ok: false, message: "Email is not set up on this site yet. Contact the fest office." }, 503);
   const rows = await q(REG_SQL + " WHERE r.email=? ORDER BY r.created_at", [email]);
   if (rows.length) {
-    const lines = rows.map((r) => `- ${r.event_name} (Ref ${r.ref}): ${cfg.publicBase}/ticket/${r.token}`).join("\n");
-    emailLater(email, `Your ${cfg.fest} entry passes`,
-      `Hi ${rows[0].name},\n\nHere are your entry passes (each page has your QR code):\n\n${lines}\n\nShow the QR code at the gate.`);
+    const m = ticketLinksEmail(rows[0].name, rows.map((r) => ({ event: r.event_name, ref: r.ref, url: `${cfg.publicBase}/ticket/${r.token}` })), cfg.publicBase);
+    emailLater(email, m.subject, m.text, m.html);
   }
   return json({ ok: true, message: "If this email is registered, your ticket links have been sent to it." });
 });
@@ -355,6 +355,13 @@ on("POST", "/api/rep/signup", async (c) => {
       VALUES (?,?,?,?,?,?,?,?, '', 1, ?)`, [await collegeCodeFor(cname), cname, ...cl, ...acl, nowIso()])).id;
   }
   await ensureCollegePin(collegeId);
+  const saved = await one("SELECT * FROM alpha_colleges WHERE id=?", [collegeId]);
+  if (cfg.emailOn && saved?.college_pin_plain) {
+    const m = pinEmail({ name, email, role, college: saved.name, pin: saved.college_pin_plain,
+      cl: saved.cl_name || "", acl: saved.acl_name || "" }, cfg.publicBase);
+    emailLater(email, m.subject, m.text, m.html, pinCopyTo());
+    return json({ ok: true, role, message: `Registered. Your college PIN has been sent to ${email}. Check your inbox (and spam), then log in with it.` }, 201);
+  }
   return json({ ok: true, role, message: "Registered. The fest office will send your college PIN by email. Log in with it once you receive it." }, 201);
 });
 
@@ -1100,12 +1107,10 @@ on("POST", "/api/admin/colleges/:id/reset-pin", superOnly(async (c) => {
   await run("UPDATE alpha_colleges SET college_pin_hash=?, college_pin_plain=?, pin_set_at=? WHERE id=?", [await hashPassword(pin), pin, nowIso(), id]);
   const emailed: string[] = [];
   if (cfg.emailOn) {
-    for (const [em, nm] of [[col.cl_email, col.cl_name], [col.acl_email, col.acl_name]]) {
+    for (const [em, nm, role] of [[col.cl_email, col.cl_name, "CL"], [col.acl_email, col.acl_name, "ACL"]]) {
       if (!em) continue;
-      emailLater(em, `Your ${cfg.fest} login PIN`,
-        `Hi ${nm},\n\nYour PIN for ${col.name} is: ${pin}\n\n`
-        + `The same PIN works for both the CL and the ACL. Log in at ${cfg.publicBase}/rep with your email and this PIN.\n`
-        + "Keep it private.");
+      const m = pinEmail({ name: nm || role, email: em, role, college: col.name, pin, cl: col.cl_name || "", acl: col.acl_name || "" }, cfg.publicBase, true);
+      emailLater(em, m.subject, m.text, m.html, emailed.length ? [] : pinCopyTo()); // one copy for the record is enough
       emailed.push(em);
     }
   }
@@ -1492,7 +1497,6 @@ const SPONSOR_STATUSES: Record<string, string> = { new: "New", contacted: "Conta
 const SPONSOR_NOTIFY_DEFAULT = "tech@atlasuniversity.edu.in";
 const sponsorNotifyList = async () =>
   (await getSetting("sponsor_notify_email", SPONSOR_NOTIFY_DEFAULT)).split(/[\s,;]+/).filter((e) => EMAIL_RE.test(e));
-const htmlEsc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
 async function notifySponsor(id: number) {
   const r = await one("SELECT * FROM alpha_sponsor_enquiries WHERE id=?", [id]);
@@ -1512,14 +1516,7 @@ async function notifySponsor(id: number) {
         subject: `New sponsorship enquiry: ${r.company} (${type})`,
         replyTo: { email: r.email, name: r.name },
         text: `A new sponsorship enquiry was sent from the ALPHA website.\n\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\nMessage:\n${r.message}\n${site ? `\nSee all enquiries: ${site}/admin (Sponsors tab)\n` : ""}`,
-        html: `<div style="font-family:Arial,sans-serif;font-size:14px;color:#111">
-          <h2 style="margin:0 0 12px">New sponsorship enquiry</h2>
-          <table cellpadding="6" style="border-collapse:collapse">${rows.map(([k, v]) =>
-            `<tr><td style="color:#555">${htmlEsc(k)}</td><td><b>${htmlEsc(v)}</b></td></tr>`).join("")}</table>
-          <p style="margin:16px 0 6px;color:#555">Message</p>
-          <div style="white-space:pre-wrap;border-left:3px solid #2f7bff;padding:8px 12px;background:#f4f7ff">${htmlEsc(r.message)}</div>
-          ${site ? `<p style="margin-top:16px"><a href="${htmlEsc(site)}/admin">Open the admin portal</a> (Sponsors tab). Reply to this email to answer ${htmlEsc(r.name)}.</p>` : ""}
-        </div>`,
+        html: sponsorTeamEmail(rows, r.message, r.name, site || cfg.publicBase),
       });
       status = `sent to ${to.join(", ")}`;
     } catch (e) {

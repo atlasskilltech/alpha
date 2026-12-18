@@ -11,6 +11,7 @@ import nodemailer from "nodemailer";
 import QRCode from "qrcode";
 import { getSetting, nowIso, one, q, run, setSetting, type Row } from "./db";
 import { sendgridMail, sendgridReady } from "./sendgrid";
+import { registrationEmail } from "./siteEmails";
 
 export const cfg = {
   get publicBase() { return (process.env.PUBLIC_BASE_URL || process.env.NEXT_PUBLIC_SITE_URL || "https://alpha.atlasskilltech.app").replace(/\/+$/, ""); },
@@ -20,7 +21,7 @@ export const cfg = {
   get emailOn() { return sendgridReady() || Boolean(this.smtpHost); },
 };
 
-export const REG_SQL = `SELECT r.*, e.name AS event_name, e.kind AS kind, e.slug AS event_slug FROM alpha_registrations r
+export const REG_SQL = `SELECT r.*, e.name AS event_name, e.kind AS kind, e.slug AS event_slug, e.description AS event_sport FROM alpha_registrations r
                         JOIN alpha_events e ON e.id = r.event_id`;
 
 /** Runs work after the response is sent; errors are logged, never thrown. */
@@ -31,9 +32,9 @@ export function later(fn: () => Promise<unknown>) {
 // ------------------------------------------------------------------ email
 type Attachment = { filename: string; content: Buffer };
 
-export async function sendEmail(to: string, subject: string, text: string, attachments: Attachment[] = [], html?: string) {
+export async function sendEmail(to: string, subject: string, text: string, attachments: Attachment[] = [], html?: string, bcc?: string[]) {
   if (sendgridReady()) {
-    await sendgridMail({ to: [to], subject, text, html, attachments: attachments.map((a) => ({ ...a, type: "image/png" })) });
+    await sendgridMail({ to: [to], bcc, subject, text, html, attachments: attachments.map((a) => ({ ...a, type: "image/png" })) });
     return;
   }
   if (!cfg.smtpHost) throw new Error("Email not configured");
@@ -44,14 +45,17 @@ export async function sendEmail(to: string, subject: string, text: string, attac
     connectionTimeout: 25000, greetingTimeout: 25000, socketTimeout: 25000,
   });
   await t.sendMail({
-    from: process.env.SMTP_FROM || process.env.SMTP_USER, to, subject, text, ...(html ? { html } : {}),
+    from: process.env.SMTP_FROM || process.env.SMTP_USER, to, ...(bcc?.length ? { bcc } : {}), subject, text, ...(html ? { html } : {}),
     attachments: attachments.map((a) => ({ filename: a.filename, content: a.content, contentType: "image/png" })),
   });
 }
 
-export function emailLater(to: string, subject: string, text: string, html?: string) {
-  later(() => sendEmail(to, subject, text, [], html));
+export function emailLater(to: string, subject: string, text: string, html?: string, bcc?: string[]) {
+  later(() => sendEmail(to, subject, text, [], html, bcc));
 }
+
+/** Where a copy of every PIN email goes, to keep a record (PIN_COPY_EMAIL, default tech@atlasuniversity.edu.in). */
+export const pinCopyTo = () => (process.env.PIN_COPY_EMAIL ?? "tech@atlasuniversity.edu.in").split(/[\s,;]+/).filter((x) => /.+@.+\..+/.test(x));
 
 export function normalizePhone(p: string) {
   let d = String(p || "").replace(/\D/g, "");
@@ -71,15 +75,11 @@ export async function queueConfirmation(regId: number, only?: string[]) {
   const r = await one(REG_SQL + " WHERE r.id=?", [regId]);
   if (!r) return [];
   const ticketUrl = `${cfg.publicBase}/ticket/${r.token}`;
-  const subject = `Your ${cfg.fest} registration: ${r.event_name}`;
-  let body = `Hi ${r.name},\n\nYou are registered for ${r.event_name} at ${cfg.fest}.\n`
-    + `College: ${r.college}\nReference ID: ${r.ref}\n\n`
-    + `Your entry pass (QR code) and details:\n${ticketUrl}\n\n`
-    + `Show the QR code at the gate on event day.\n\nRule the Game - ALPHA`;
   let png: Buffer | null = null;
   try { png = await QRCode.toBuffer("ALPHA:" + r.token, { margin: 4, scale: 10, type: "png" }); } catch { png = null; }
   const attachments = png ? [{ filename: `ALPHA-${r.ref}-QR.png`, content: png }] : [];
-  if (png) body = body.replace("Show the QR code at the gate", "Your QR code is attached as an image. Show it at the gate");
+  const { subject, text: body, html } = registrationEmail({ name: r.name, event: r.event_sport && r.event_slug !== "cl-meet" ? `${r.event_name} · ${r.event_sport}` : r.event_name, college: r.college, ref: r.ref,
+    team: r.team_name || "", ticketUrl, qrAttached: Boolean(png) }, cfg.publicBase);
 
   const results: { channel: string; status: string; to: string }[] = [];
   for (const ch of only || (await getChannels())) {
@@ -92,7 +92,7 @@ export async function queueConfirmation(regId: number, only?: string[]) {
       later(async () => {
         let st: string;
         try {
-          await sendEmail(to, subject, body, attachments);
+          await sendEmail(to, subject, body, attachments, html);
           st = "sent";
         } catch (e) {
           st = "failed: " + String((e as Error).message || e).slice(0, 160);
