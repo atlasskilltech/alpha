@@ -4,7 +4,8 @@
  * add participants event by event (kept in a review list on the server), review, final submit, and see or change
  * what was submitted until registration closes. Server side: the PRNC section of src/server/routes.ts.
  */
-import { api, esc, kindLabel, rulesButton, Scope, showRules, statusPill, tagsHtml, toast } from "./common";
+import { api, cardRulesButton, cardTagsHtml, esc, kindLabel, Scope, showCardRules, statusPill, toast } from "./common";
+import { eventCards } from "@/lib/eventFamilies";
 import { asksGender, effectiveGender } from "@/lib/eventRules";
 
 export function initPrnc(scope: Scope) {
@@ -120,24 +121,29 @@ export function initPrnc(scope: Scope) {
     const inReview = (id: number) => DRAFTS.filter((d) => d.event_id === id).length;
     const done = (id: number) => REGS.filter((r) => r.event_id === id).length;
     const list = EVENTS.filter((e) => !GRP || groupOf(e) === GRP);
-    $("#prEvents").innerHTML = list.map((e) => {
-      const r = inReview(e.id), d = done(e.id);
-      return `<article class="card ev" style="${e.reg_open ? "" : "opacity:.55"}">
-        <div class="ev-top"><span class="pill">${esc(groupOf(e))}</span>${statusPill(e)}</div>
-        <h3>${esc(e.name)}</h3>
-        ${e.description && e.slug !== "cl-meet" ? `<p class="ev-sport">${esc(e.description)}</p>` : ""}
-        <div class="ev-meta"><span class="pill">${esc(kindLabel(e))}</span>
+    $("#prEvents").innerHTML = eventCards(list).map((c) => {
+      const ids = c.cats.map((x) => x.ev.id);
+      const r = ids.reduce((n, id) => n + inReview(id), 0), d = ids.reduce((n, id) => n + done(id), 0);
+      const one = c.cats.length === 1 ? c.cats[0].ev : null;
+      const team = c.cats.every((x) => x.ev.kind === "team");
+      return `<article class="card ev" style="${c.reg_open ? "" : "opacity:.55"}">
+        <div class="ev-top"><span class="pill">${esc(groupOf(c.cats[0].ev))}</span>${statusPill(c)}</div>
+        <h3>${esc(c.name)}</h3>
+        ${c.sport ? `<p class="ev-sport">${esc(c.sport)}</p>` : ""}
+        <div class="ev-meta">${one ? `<span class="pill">${esc(kindLabel(one))}</span>` : `<span class="pill">${c.cats.length} categories</span>`}
           ${d ? `<span class="pill open">${d} registered</span>` : ""}${r ? `<span class="pill pr-pill-review">${r} in review</span>` : ""}</div>
-        ${tagsHtml(e)}
-        <div style="display:flex;gap:8px;flex-wrap:wrap">${rulesButton(e)}<button class="btn ${e.reg_open ? "btn-primary" : "btn-ghost"}" data-add="${e.id}" ${e.reg_open ? "" : "disabled"}>${e.reg_open ? (e.kind === "team" ? "+ Add a team" : "+ Add a participant") : esc(e.status_label || "Coming Soon")}</button></div>
+        ${cardTagsHtml(c)}
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${cardRulesButton(c)}<button class="btn ${c.reg_open ? "btn-primary" : "btn-ghost"}" data-add="${esc(c.key)}" ${c.reg_open ? "" : "disabled"}>${c.reg_open ? (team ? "+ Add a team" : "+ Add a participant") : esc(c.status_label || "Coming Soon")}</button></div>
       </article>`;
     }).join("") || `<p class="muted">No events here yet.</p>`;
   }
+  const cardOf = (key: string) => eventCards(EVENTS).find((c) => c.key === key);
   scope.on($("#prEvents"), "click", (e: Event) => {
     const rl = (e.target as HTMLElement).closest<HTMLElement>("[data-rules]");
-    if (rl) { const ev = EVENTS.find((x) => x.slug === rl.dataset.rules); if (ev) showRules(ev); return; }
+    if (rl) { const c = cardOf(rl.dataset.rules!); if (c) showCardRules(c); return; }
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-add]"); if (!b) return;
-    const ev = EVENTS.find((x) => String(x.id) === b.dataset.add);
+    const c = cardOf(b.dataset.add!);
+    const ev = c?.cats.find((x) => x.ev.reg_open)?.ev;
     if (ev) openModal({ mode: "new", ev });
   });
 
@@ -178,6 +184,10 @@ export function initPrnc(scope: Scope) {
     ev.one_per_college ? `Only one ${team ? "team" : "entry"} per college.` : ""].filter(Boolean).join(" ");
     const title = ed.mode === "new" ? "Add to review list" : ed.mode === "draft" ? "Change entry" : "Change registration";
     const btnText = ed.mode === "new" ? "Add to review list" : "Save changes";
+    const card = eventCards(EVENTS).find((c) => c.cats.some((x) => x.ev.id === ev.id));
+    const catSelect = ed.mode === "new" && card && card.cats.length > 1
+      ? `<div class="field cat-pick"><label>Category *</label><select id="catSel">${card.cats.map(({ ev: x, label }) =>
+        `<option value="${x.id}" ${x.id === ev.id ? "selected" : ""} ${x.reg_open ? "" : "disabled"}>${esc(label)}${x.reg_open ? "" : ` (${esc(x.status_label || "Coming Soon")})`}</option>`).join("")}</select></div>` : "";
     modal = document.createElement("div");
     modal.className = "pr-modal";
     modal.innerHTML = `<div class="pr-modal-box card panel" role="dialog" aria-modal="true" aria-label="${esc(title)}">
@@ -187,6 +197,7 @@ export function initPrnc(scope: Scope) {
       <p class="muted" style="margin-bottom:18px">${ev.description && ev.slug !== "cl-meet" ? `${esc(ev.description)} · ` : ""}${esc(kindLabel(ev))} · ${esc(ME.college)}</p>
       ${gNote ? `<div class="pr-note">${esc(gNote)}</div>` : ""}
       ${ed.mode === "reg" ? `<div class="pr-note">If you change the participant${team ? " (captain)" : ""}, the new person gets a new QR entry pass by email and the old pass stops working.</div>` : ""}
+      ${catSelect}
       <form id="entryForm" novalidate>
         ${team ? `<div class="field"><label>Team name *</label><input name="team_name" maxlength="80" value="${esc(data.team_name || "")}" required></div>` : ""}
         ${personFields(team ? "Captain details" : "Participant details", data.participant, askG)}
@@ -202,6 +213,10 @@ export function initPrnc(scope: Scope) {
     document.body.appendChild(modal);
     document.body.style.overflow = "hidden";
     const m = modal;
+    m.querySelector<HTMLSelectElement>("#catSel")?.addEventListener("change", (e) => {
+      const next = EVENTS.find((x) => String(x.id) === (e.target as HTMLSelectElement).value);
+      if (next) openModal({ mode: "new", ev: next });
+    });
     const readMembers = () => [...m.querySelectorAll<HTMLElement>(".member")].map((row) => ({
       name: row.querySelector<HTMLInputElement>('[name="m_name"]')!.value, phone: row.querySelector<HTMLInputElement>('[name="m_phone"]')!.value,
       gender: row.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value || "" }));

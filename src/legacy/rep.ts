@@ -1,13 +1,20 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // CL / ACL portal: log in, register participants for own college only, see and manage own list.
 // Port of the original static/rep.js.
-import { api, esc, kindLabel, rulesButton, Scope, showRules, statusPill, tagsHtml, toast } from "./common";
+import { api, cardRulesButton, cardTagsHtml, esc, kindLabel, Scope, showCardRules, statusPill, toast } from "./common";
+import { cardKeyOf, eventCards, type EventCard } from "@/lib/eventFamilies";
 import { asksGender, effectiveGender } from "@/lib/eventRules";
 import { celebrate } from "./celebrate";
 
 export function initRep(scope: Scope) {
-  const preEvent = new URLSearchParams(location.search).get("event");
-  let ME: any = null, EVENTS: any[] = [], SELECTED: any = null;
+  // /rep lists the event cards; Register opens /rep/register?e=<card> (a page of its own) with the form.
+  // Old links (/rep?event=<slug>) go to the register page for that event's card and category.
+  const qs = new URLSearchParams(location.search);
+  const preEvent = qs.get("event");
+  const REG = /^\/rep\/register\/?$/.test(location.pathname);
+  if (!REG && preEvent) { location.replace(`/rep/register?e=${encodeURIComponent(cardKeyOf(preEvent))}&c=${encodeURIComponent(preEvent)}`); return; }
+  const cardKey = qs.get("e"), wantCat = qs.get("c");
+  let ME: any = null, EVENTS: any[] = [], CARDS: EventCard<any>[] = [], CARD: EventCard<any> | null = null, SELECTED: any = null;
   let alive = true;
   scope.add(() => { alive = false; document.querySelector(".cel")?.remove(); document.body.style.overflow = ""; });
 
@@ -27,7 +34,7 @@ export function initRep(scope: Scope) {
     document.querySelectorAll("[data-rep-nav]").forEach((el) => { el.textContent = ME.college; });
     $("#roleBadge").textContent = ME.role === "CL" ? "CL · Logged in" : "ACL · Logged in";
     await loadEvents();
-    if (preEvent) { const ev = EVENTS.find((e) => e.slug === preEvent); if (ev) openForm(ev); }
+    if (REG) openCard();
     loadList();
   }
 
@@ -86,22 +93,42 @@ export function initRep(scope: Scope) {
   async function loadEvents() {
     EVENTS = await api("/api/events");
     if (!alive) return;
-    $("#repEvents").innerHTML = EVENTS.map((e) => `
-    <article class="card ev" style="${e.reg_open ? "" : "opacity:.55"}">
-      <div class="ev-top"><span class="pill">${esc(e.category)}</span>${statusPill(e)}</div>
-      <h3>${esc(e.name)}</h3>
-      ${e.description && !e.is_clmeet ? `<p class="ev-sport">${esc(e.description)}</p>` : ""}
-      <div class="ev-meta"><span class="pill">${esc(kindLabel(e))}</span></div>
-      ${tagsHtml(e)}
-      <div style="display:flex;gap:8px;flex-wrap:wrap">${rulesButton(e)}<button class="btn ${e.reg_open ? "btn-primary" : "btn-ghost"}" data-open="${e.slug}" ${e.reg_open ? "" : "disabled"}>${e.reg_open ? "Register" : esc(e.status_label || "Coming Soon")}</button></div>
-    </article>`).join("");
+    const cl = EVENTS.filter((e) => e.slug === "cl-meet");
+    CARDS = [...eventCards(EVENTS.filter((e) => e.slug !== "cl-meet")), ...eventCards(cl)];
+    if (REG) return;
+    $("#repEvents").innerHTML = CARDS.map((c) => {
+      const one = c.cats.length === 1 ? c.cats[0].ev : null;
+      return `<article class="card ev" style="${c.reg_open ? "" : "opacity:.55"}">
+      <div class="ev-top"><span class="pill">${esc(c.cats[0].ev.category)}</span>${statusPill(c)}</div>
+      <h3>${esc(c.name)}</h3>
+      ${c.sport && !(one && one.is_clmeet) ? `<p class="ev-sport">${esc(c.sport)}</p>` : ""}
+      <div class="ev-meta"><span class="pill">${one ? esc(kindLabel(one)) : `${c.cats.length} categories`}</span></div>
+      ${cardTagsHtml(c)}
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${cardRulesButton(c)}${c.reg_open
+        ? `<a class="btn btn-primary" href="/rep/register?e=${encodeURIComponent(c.key)}">Register</a>`
+        : `<button class="btn btn-ghost" disabled>${esc(c.status_label || "Coming Soon")}</button>`}</div>
+    </article>`;
+    }).join("");
   }
   scope.on($("#repEvents"), "click", (e: Event) => {
     const r = (e.target as HTMLElement).closest<HTMLElement>("[data-rules]");
-    if (r) { const ev = EVENTS.find((x) => x.slug === r.dataset.rules); if (ev) showRules(ev); return; }
-    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-open]"); if (!b) return;
-    openForm(EVENTS.find((x) => x.slug === b.dataset.open));
+    if (r) { const c = CARDS.find((x) => x.key === r.dataset.rules); if (c) showCardRules(c); }
   });
+
+  /** Register page: the card from ?e=, starting on ?c= if open, else its first open category. */
+  function openCard() {
+    $(".adm-tabs").hidden = true; $("#repEvents").hidden = true; $("#tab-list").hidden = true; $("#tab-reg").hidden = false;
+    CARD = CARDS.find((c) => c.key === cardKey) || null;
+    if (!CARD) {
+      formWrap.hidden = false;
+      formWrap.innerHTML = `${backLink}<h2 style="font-size:2.2rem;margin:10px 0">Event not found</h2>
+        <p class="muted">Pick an event from the list.</p>`;
+      return;
+    }
+    const pick = CARD.cats.find((x) => x.ev.slug === wantCat && x.ev.reg_open) || CARD.cats.find((x) => x.ev.reg_open) || CARD.cats[0];
+    openForm(pick.ev);
+  }
+  const backLink = `<div style="margin-bottom:16px"><a href="/rep" class="btn btn-ghost btn-sm">← All events</a></div>`;
 
   // ---------- form
   /** Male / Female choice, asked only for mixed events. */
@@ -162,20 +189,29 @@ export function initRep(scope: Scope) {
       body = `<div class="muted" style="margin-bottom:12px">Pair event. Your college's CL and ACL are registered together (one registration for ${esc(ME.college)}).</div>
       ${personFields("cl", "CL", ME.cl, true)}${personFields("acl", "ACL", ME.acl, true)}`;
     }
-    wrap.innerHTML = `
-    <div class="eyebrow">Registering for</div>
-    <h2 style="font-size:2.6rem;margin:6px 0 4px">${esc(ev.name)}</h2>
-    <p class="muted" style="margin-bottom:${gNote || ev.one_per_college ? 8 : 18}px">${ev.description && ev.slug !== "cl-meet" ? `${esc(ev.description)} · ` : ""}${esc(kindLabel(ev))} · College: <b style="color:#fff">${esc(ME.college)}</b></p>
-    ${gNote || ev.one_per_college ? `<p class="muted" style="margin-bottom:18px;color:#bfeaff">${esc([gNote, ev.one_per_college ? `Only one ${ev.kind === "team" ? "team" : "entry"} per college.` : ""].filter(Boolean).join(" "))}</p>` : ""}
-    <form id="regForm" novalidate>${body}
+    const multi = CARD && CARD.cats.length > 1 ? CARD : null;
+    const catSelect = multi ? `<div class="field cat-pick"><label for="catSel">Category *</label><select id="catSel">${multi.cats.map(({ ev: x, label }) =>
+      `<option value="${esc(x.slug)}" ${x.slug === ev.slug ? "selected" : ""} ${x.reg_open ? "" : "disabled"}>${esc(label)}${x.reg_open ? "" : ` (${esc(x.status_label || "Coming Soon")})`}</option>`).join("")}</select></div>` : "";
+    const form = ev.reg_open ? `<form id="regForm" novalidate>${body}
       <div id="err"></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
         <button class="btn btn-primary" type="submit" id="submitBtn">Register &amp; send confirmation</button>
         <button class="btn btn-ghost" type="button" id="cancelBtn">Cancel</button>
       </div>
-    </form>`;
+    </form>` : `<div class="pr-note">${esc(ev.status_label || "Registration is not open")}: this category is not taking registrations.</div>`;
+    wrap.innerHTML = `${REG ? backLink : ""}
+    <div class="eyebrow">Registering for</div>
+    <h2 style="font-size:2.6rem;margin:6px 0 ${multi ? 14 : 4}px">${esc(multi ? multi.name : ev.name)}</h2>
+    ${catSelect}
+    <p class="muted" style="margin-bottom:${gNote || ev.one_per_college ? 8 : 18}px">${ev.description && ev.slug !== "cl-meet" ? `${esc(ev.description)} · ` : ""}${esc(kindLabel(ev))} · College: <b style="color:#fff">${esc(ME.college)}</b></p>
+    ${gNote || ev.one_per_college ? `<p class="muted" style="margin-bottom:18px;color:#bfeaff">${esc([gNote, ev.one_per_college ? `Only one ${ev.kind === "team" ? "team" : "entry"} per college.` : ""].filter(Boolean).join(" "))}</p>` : ""}
+    ${form}`;
+    wrap.querySelector<HTMLSelectElement>("#catSel")?.addEventListener("change", (e) => {
+      const next = EVENTS.find((x) => x.slug === (e.target as HTMLSelectElement).value);
+      if (next) { openForm(next); history.replaceState(history.state, "", `/rep/register?e=${encodeURIComponent(CARD!.key)}&c=${encodeURIComponent(next.slug)}`); }
+    });
     if (teamClick) { wrap.removeEventListener("click", teamClick); teamClick = null; }
-    if (ev.kind === "team") {
+    if (ev.kind === "team" && ev.reg_open) {
       let count = Math.max(0, ev.team_min - 1);
       let typed: { name?: string; phone?: string; gender?: string }[] = [];
       const draw = () => {
@@ -192,8 +228,9 @@ export function initRep(scope: Scope) {
       wrap.addEventListener("click", teamClick);
       draw();
     }
-    $("#cancelBtn").onclick = () => { wrap.hidden = true; };
-    wrap.scrollIntoView({ behavior: "smooth", block: "start" });
+    const cancel = wrap.querySelector<HTMLElement>("#cancelBtn");
+    if (cancel) cancel.onclick = () => { if (REG) location.href = "/rep"; else wrap.hidden = true; }; // eslint-disable-line @next/next/no-location-assign-relative-destination
+    if (!REG) wrap.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   const readP = (form: HTMLElement, pre: string) => {
@@ -221,18 +258,18 @@ export function initRep(scope: Scope) {
       const res = await api("/api/rep/register", { body: payload });
       celebrate({
         name: (payload.participant && payload.participant.name) || "CL & ACL",
-        event: ev.name, ref: res.ref, college: ME.college, qrText: "ALPHA:" + res.token,
+        event: CARD && CARD.cats.length > 1 ? `${CARD.name} · ${CARD.cats.find((x) => x.ev.slug === ev.slug)?.label || ""}` : ev.name, ref: res.ref, college: ME.college, qrText: "ALPHA:" + res.token,
       });
       formWrap.innerHTML = `
       <div class="confirm"><div class="tick">✓</div><div>
-        <h3 style="font-size:1.8rem;color:#fff">Registered · ${esc(ev.name)}</h3>
+        <h3 style="font-size:1.8rem;color:#fff">Registered · ${esc(CARD && CARD.cats.length > 1 ? `${CARD.name} · ${CARD.cats.find((x) => x.ev.slug === ev.slug)?.label || ""}` : ev.name)}</h3>
         <div class="muted">${esc(res.message)}</div>
         <div class="ref" style="margin-top:8px">${esc(res.ref)}</div></div></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         <a class="btn btn-primary btn-sm" href="${res.ticket_url}" target="_blank">Open ticket &amp; QR</a>
         <button class="btn btn-ghost btn-sm" id="again">Register another</button>
       </div>`;
-      $("#again").onclick = () => { formWrap.hidden = true; };
+      $("#again").onclick = () => { if (REG) openForm(EVENTS.find((x) => x.slug === ev.slug) || ev); else formWrap.hidden = true; };
       toast("Registration confirmed");
       loadEvents(); loadList();
     } catch (err: any) {

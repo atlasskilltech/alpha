@@ -1048,3 +1048,9 @@ table.data{overflow-wrap:normal}
 }
 @media (prefers-reduced-motion:reduce){ .ar-card,.ar-img,.ar-go{transition:none} .ar-floor{animation:none} }
 @media (min-width:900px){ .ev-settings .wide{grid-column:span 2} }
+
+/* category select on the registration form (one card, several categories) */
+.cat-pick{max-width:420px;margin-bottom:14px}
+.cat-pick select{font-size:1rem;font-weight:700;border-color:rgba(0,229,255,.45)}
+#formWrap .pr-note{margin:0 0 16px;padding:12px 14px;border-left:3px solid var(--warn);background:rgba(255,192,77,.07);border-radius:0 12px 12px 0;font-size:.88rem;color:#ffe2a8}
+#formWrap fieldset.person{border:0;padding:0;margin:0;min-width:0}

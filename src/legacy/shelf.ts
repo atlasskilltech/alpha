@@ -2,13 +2,14 @@
  * "Pick your arena": a 3D carousel of three arenas (All Events, Indoor, Outdoor; design 02 on /arena-designs).
  * The front card opens that arena's event cards straight away; a side card turns to the front.
  */
-import { esc, rulesButton, showRules, statusPill, tagsHtml, Scope } from "./common";
+import { esc, cardRulesButton, cardTagsHtml, showCardRules, statusPill, Scope } from "./common";
+import { eventCards, type EventCard } from "@/lib/eventFamilies";
 import { sportOf, eventPhoto, eventScene } from "./eventArt";
 import { media } from "@/lib/media";
 
 export interface ShelfEvent {
   slug: string; name: string; group_name: string; kind: string; team_min: number; team_max: number;
-  description?: string; reg_status?: string; status_label?: string;
+  description?: string; reg_status?: string; status_label?: string; reg_open?: boolean;
   gender?: string; one_per_college?: number; capacity?: number; rules?: string | null;
 }
 
@@ -25,7 +26,7 @@ type ShelfState = { alphaShelf?: { v: View; g: string } } & Record<string, unkno
 export function initShelf(scope: Scope) {
   let EVENTS: ShelfEvent[] = [], view: View = "shelf", group = "__all__";
   const box = () => document.getElementById("eventsBox");
-  const listFor = (g: string) => EVENTS.filter((e) => e.slug !== "cl-meet" && (g === "__all__" || e.group_name === g));
+  const listFor = (g: string) => eventCards(EVENTS.filter((e) => e.slug !== "cl-meet" && (g === "__all__" || e.group_name === g)));
   const shelfOf = (g: string) => SHELVES.find((s) => s.key === g) || SHELVES[0];
   // Next.js keeps its own data in history.state, so the shelf adds its key next to it.
   const hs = (): ShelfState => (history.state && typeof history.state === "object" ? history.state : {});
@@ -46,16 +47,17 @@ export function initShelf(scope: Scope) {
     view = v; group = (st && st.g) || group; render();
   });
 
-  function tape(e: ShelfEvent, i: number) {
-    const open = e.reg_status === "open";
-    const sport = sportOf(e), photo = eventPhoto(sport);
+  // one card per event; an event with categories (e.g. Spin and Smash) lists them and the form asks which one
+  function tape(c: EventCard<ShelfEvent>, i: number) {
+    const open = c.reg_status === "open";
+    const sport = sportOf(c.cats[0].ev), photo = eventPhoto(sport);
     return `<article class="card tape spot${photo ? " has-photo" : ""}${sport ? " sport-" + sport : ""}" style="--d:${i * 70}ms">
       ${photo}
-      <h3 class="tape-name">${esc(e.name)}</h3>
-      ${e.description ? `<p class="tape-sport">${esc(e.description)}</p>` : ""}
+      <h3 class="tape-name">${esc(c.name)}</h3>
+      ${c.sport ? `<p class="tape-sport">${esc(c.sport)}</p>` : ""}
       ${eventScene(sport)}
-      ${tagsHtml(e)}
-      <div class="tape-foot">${statusPill(e)}<span class="tape-actions">${rulesButton(e)}${open ? '<a class="btn btn-primary btn-sm" href="/rep">Register</a>' : ""}</span></div>
+      ${cardTagsHtml(c)}
+      <div class="tape-foot">${statusPill(c)}<span class="tape-actions">${cardRulesButton(c)}${open ? `<a class="btn btn-primary btn-sm" href="/rep/register?e=${encodeURIComponent(c.key)}">Register</a>` : ""}</span></div>
     </article>`;
   }
 
@@ -139,7 +141,7 @@ export function initShelf(scope: Scope) {
     const t = e.target as Element;
     const back = t.closest("[data-back]");
     const rules = t.closest<HTMLElement>("[data-rules]");
-    if (rules) { const ev = EVENTS.find((x) => x.slug === rules.dataset.rules); if (ev) showRules(ev); return; }
+    if (rules) { const c = listFor("__all__").find((x) => x.key === rules.dataset.rules); if (c) showCardRules(c); return; }
     const arena = t.closest<HTMLElement>("[data-arena]"), turnBtn = t.closest<HTMLElement>("[data-turn]");
     if (turnBtn) { stopTurn(); turn(Number(turnBtn.dataset.turn)); return; }
     if (arena) {

@@ -6,6 +6,7 @@
 import qrcode from "qrcode-generator";
 import { legacyApi } from "@/lib/api";
 import { genderTag } from "@/lib/eventRules";
+import { cardRules, type EventCard } from "@/lib/eventFamilies";
 
 export const api = legacyApi;
 export type Cleanup = () => void;
@@ -76,7 +77,7 @@ export function initNav(scope: Scope) {
 
 export interface EvLike { reg_status?: string; status_label?: string; kind: string; team_min: number; team_max: number }
 
-export function statusPill(ev: EvLike) {
+export function statusPill(ev: { reg_status?: string; status_label?: string }) {
   const cls = ev.reg_status === "open" ? "open" : ev.reg_status === "closed" ? "closed" : "soon";
   return `<span class="pill ${cls}">${esc(ev.status_label || "Coming Soon")}</span>`;
 }
@@ -125,11 +126,11 @@ export function rulesHtml(text: string) {
 }
 
 /** Opens an event's rules in a dialog (closes on ✕, the backdrop or Escape). */
-export function showRules(ev: EvRules) {
+export function showRules(ev: EvRules, tagList?: string[]) {
   document.querySelector(".rules-modal")?.remove();
   const m = document.createElement("div");
   m.className = "rules-modal";
-  const tags = [kindLabel(ev), ...eventTags(ev)];
+  const tags = tagList ?? [kindLabel(ev), ...eventTags(ev)];
   m.innerHTML = `<div class="rules-box" role="dialog" aria-modal="true" aria-label="${esc(ev.name || "")} rules">
     <button type="button" class="rules-x" data-close aria-label="Close">✕</button>
     <div class="eyebrow">Rules</div>
@@ -177,4 +178,19 @@ export function initCommon(scope: Scope) {
   initNav(scope);
   initRepNav();
   loadCms();
+}
+
+// ---------- one card per event (categories of the same event share a card; see src/lib/eventFamilies.ts)
+type Card = EventCard<EvRules & { slug: string; name: string; group_name: string; description?: string }>;
+/** Tags for a card: a single event's own tags, or the categories to choose from. */
+export function cardTagsHtml(card: Card) {
+  if (card.cats.length === 1) return tagsHtml(card.cats[0].ev);
+  return `<div class="ev-tags ev-cats">${card.cats.map((c) => `<span>${esc(c.label)}</span>`).join("")}</div>`;
+}
+export const cardRulesButton = (card: Card, cls = "btn btn-ghost btn-sm") =>
+  card.cats.some((c) => c.ev.rules) ? `<button type="button" class="${cls}" data-rules="${esc(card.key)}">Rules</button>` : "";
+/** The rules dialog for a card: every category's rules, each under its own heading. */
+export function showCardRules(card: Card) {
+  if (card.cats.length === 1) { showRules(card.cats[0].ev); return; }
+  showRules({ name: card.name, rules: cardRules(card), kind: "team", team_min: 0, team_max: 0 }, card.cats.map((c) => c.label));
 }
