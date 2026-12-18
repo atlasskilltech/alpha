@@ -956,3 +956,46 @@ body[data-role="dept"] [data-pin]{display:none!important}
   .scan-stats .stat{padding:14px}
   .scan-stats .stat b{font-size:1.8rem}
 }
+
+/* ---------- admin and site on phones and tablets: nothing wider than the screen ---------- */
+html,body{overflow-x:clip}
+.adm-split{grid-template-columns:1fr 1fr;align-items:start}
+.adm-split>*,.grid2>*,.stats>*{min-width:0}
+.adm-stats3{grid-template-columns:repeat(3,1fr)}
+.adm-stats4{grid-template-columns:repeat(4,1fr)}
+.panel,.card{overflow-wrap:anywhere}
+table.data{overflow-wrap:normal}
+
+@media (max-width:1024px){
+  .adm-stats4{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:860px){
+  .adm-split{grid-template-columns:1fr}
+}
+@media (max-width:768px){
+  .panel{padding:20px}
+  .adm-stats3{grid-template-columns:repeat(3,1fr);gap:10px}
+  .adm-stats3 .stat,.adm-stats4 .stat{padding:14px}
+  .adm-stats3 .stat b,.adm-stats4 .stat b{font-size:1.8rem}
+  .adm-stats3 .stat span,.adm-stats4 .stat span{font-size:.8rem;line-height:1.35}
+  .adm-top .wrap{height:58px}
+  .adm-tabs{padding:0 16px 10px}
+  .adm-tabs button{padding:8px 12px;font-size:.82rem}
+  .toolbar input,.toolbar select{min-width:0;flex:1 1 140px}
+  .toolbar .btn{flex:0 0 auto}
+  table.data{font-size:.82rem}
+  table.data th,table.data td{padding:9px 8px}
+}
+@media (max-width:420px){
+  .adm-stats3{grid-template-columns:1fr 1fr}
+  .adm-stats3>:last-child{grid-column:span 2}
+  .panel{padding:16px}
+}
+/* tablets (769–1024): 8 menu links don't fit on one line, use the burger menu */
+@media (min-width:769px) and (max-width:1024px){
+  .links{position:fixed;top:70px;left:0;right:0;flex-direction:column;align-items:stretch;gap:0;background:rgba(3,5,10,.97);border-bottom:1px solid var(--line);padding:8px 28px 18px;transform:translateY(-120%);transition:transform .35s;z-index:49}
+  .links.open{transform:none}
+  .links a{padding:14px 4px;border-bottom:1px solid var(--line);font-size:1rem}
+  .links .btn{margin-top:12px}
+  .burger{display:block}
+}

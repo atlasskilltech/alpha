@@ -67,7 +67,7 @@ export function AdminPage() {
 
           <section className="tab" id="tab-dash" style={{ padding: 0 }}>
             <div className="stats" id="stats"></div>
-            <div className="card" style={{ padding: 18 }}><table className="data"><thead><tr><th>Event</th><th>Registrations</th><th>Checked in</th><th>Status</th><th>Registration</th></tr></thead><tbody id="evStats"></tbody></table></div>
+            <div className="card tbl-wrap" style={{ padding: 18 }}><table className="data" style={{ minWidth: 560 }}><thead><tr><th>Event</th><th>Registrations</th><th>Checked in</th><th>Status</th><th>Registration</th></tr></thead><tbody id="evStats"></tbody></table></div>
           </section>
 
           <section className="tab hidden" id="tab-regs" style={{ padding: 0 }}>
@@ -184,7 +184,7 @@ export function AdminPage() {
           </section>
 
           <section className="tab hidden" id="tab-msgs" data-super="1" style={{ padding: 0 }}>
-            <div className="grid2" style={{ gridTemplateColumns: "1fr 1fr", alignItems: "start" }}>
+            <div className="grid2 adm-split">
               <div className="card panel">
                 <h3 style={h3}>Confirmation messages</h3>
                 <p className="muted" style={{ fontSize: ".9rem", margin: "6px 0 14px" }}>Each participant gets their QR entry pass by email when a CL / ACL or PRNC registers them. Nothing is sent on WhatsApp.</p>
@@ -267,7 +267,7 @@ export function AdminPage() {
             <div className="card panel" style={{ marginBottom: 14 }}>
               <h3 style={h3}>College records</h3>
               <p className="muted" style={{ fontSize: ".9rem", margin: "6px 0 10px" }}>Each college with every event it has registered for, every team and every participant (including team members), and its totals.</p>
-              <div id="recordsTotals" className="stats" style={{ gridTemplateColumns: "repeat(3,1fr)", margin: 0 }}></div>
+              <div id="recordsTotals" className="stats adm-stats3" style={{ margin: 0 }}></div>
             </div>
             <div id="recordsBox"></div>
           </section>
@@ -284,7 +284,7 @@ export function AdminPage() {
             <div className="card panel" style={{ marginBottom: 18 }}>
               <h3 style={h3}>PRNC · Participant Registration Non-Contingent</h3>
               <p className="muted" style={mutedP}>One PRNC per college. They register at <b>/prnc</b>, get their PRNC Code on screen and by email (SendGrid, from tech@), and log in with email + code. Only the Super Admin can change a PRNC&apos;s details. <span id="prMailState"></span></p>
-              <div id="prStats" className="stats" style={{ gridTemplateColumns: "repeat(4,1fr)", margin: 0 }}></div>
+              <div id="prStats" className="stats adm-stats4" style={{ margin: 0 }}></div>
             </div>
             <div className="toolbar">
               <input id="prQ" placeholder="Search college, name, email, code…" />
@@ -299,7 +299,7 @@ export function AdminPage() {
             <div className="card panel" style={{ marginBottom: 18 }}>
               <h3 style={h3}>Sponsorship enquiries</h3>
               <p className="muted" style={mutedP}>Every enquiry sent from the <b>/sponsors</b> page. Set each one&apos;s status as your team follows it up, and add a note for the team.</p>
-              <div id="spStats" className="stats" style={{ gridTemplateColumns: "repeat(4,1fr)", margin: 0 }}></div>
+              <div id="spStats" className="stats adm-stats4" style={{ margin: 0 }}></div>
             </div>
             <div className="card panel" style={{ marginBottom: 18 }}>
               <h3 style={{ ...h3, fontSize: "1.3rem" }}>Email notification</h3>
@@ -363,7 +363,7 @@ export function AdminPage() {
           </section>
 
           <section className="tab hidden" id="tab-sheet" data-super="1" style={{ padding: 0 }}>
-            <div className="grid2" style={{ gridTemplateColumns: "1fr 1fr", alignItems: "start" }}>
+            <div className="grid2 adm-split">
               <div className="card panel">
                 <h3 style={h3}>Google Sheet sync</h3>
                 <p className="muted" style={mutedP}>Every registration, score, check-in and delete is pushed to your sheet. <b>Sync all</b> resends everything.</p>
