@@ -82,10 +82,11 @@ export function AdminPage() {
               <input id="rq" placeholder="Search name, ref, email, phone, college…" />
               <select id="rEvent"></select>
               <select id="rCollege"></select>
-              <button className="btn btn-ghost btn-sm" id="rExport">Export CSV</button>
+              <button type="button" className="btn btn-ghost btn-sm" data-export="regs" data-kind="csv">⬇ CSV</button>
+              <button type="button" className="btn btn-ghost btn-sm" data-export="regs" data-kind="xlsx">⬇ Excel</button>
             </div>
-            <div className="card tbl-wrap" style={{ padding: 0 }}><table className="data" style={{ minWidth: 980 }}><thead><tr>
-              <th>Ref</th><th>Event</th><th>Name</th><th>Email</th><th>College</th><th>Registered by</th><th>Confirmation</th><th>Entry</th><th></th></tr></thead>
+            <div className="card tbl-wrap" style={{ padding: 0 }}><table className="data" style={{ minWidth: 1080 }}><thead><tr>
+              <th>Ref</th><th>Event</th><th>Name</th><th>Phone</th><th>Email</th><th>College</th><th>Registered by</th><th>Confirmation</th><th>Entry</th><th></th></tr></thead>
               <tbody id="regRows"></tbody></table></div>
             <div className="danger-zone">
               <h3 style={{ fontSize: "1.5rem", color: "var(--bad)" }}>Clear entries (testing → go live)</h3>

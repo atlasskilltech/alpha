@@ -5,7 +5,7 @@
  * A TypeScript port of the original static/admin.js; it drives the markup in pages/AdminPage.tsx.
  */
 import jsQR from "jsqr";
-import { api as apiWrap, mediaUrl, PREVIEW_MODE } from "@/lib/api";
+import { api as apiWrap, mediaUrl } from "@/lib/api";
 import { TILE_SIZES } from "@/lib/gallery";
 import { exportTable, type Cell } from "@/lib/exportTable";
 import { api, esc, eventTags, kindLabel, rulesHtml, Scope, toast } from "./common";
@@ -100,16 +100,12 @@ function download(name: string, text: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** CSV / JSON downloads: real server URLs, or the preview backend's data saved as a file. */
-async function downloadExport(kind: "csv" | "json") {
-  if (!PREVIEW_MODE) { location.href = mediaUrl(kind === "csv" ? "/api/admin/export.csv" : "/api/admin/backup.json"); return; }
-  try {
-    if (kind === "csv") download("alpha-registrations.csv", await apiWrap.admin.exportCsv(), "text/csv");
-    else {
-      const d: unknown = await apiWrap.admin.backupJson();
-      download("alpha-backup.json", typeof d === "string" ? d : JSON.stringify(d, null, 2), "application/json");
-    }
-  } catch (err: any) { toast(err.message, "err"); }
+/** Everyone in a registration, one entry each: the captain (or player) first, then the team members. */
+function regPeople(r: any): { name: string; role: string; phone: string; email: string }[] {
+  const members: any[] = Array.isArray(r.members) ? r.members : [];
+  if (r.kind === "pair") return members.map((m) => ({ name: m.name || "", role: m.role || "Player", phone: m.phone || "", email: m.email || "" }));
+  return [{ name: r.name, role: r.kind === "team" || members.length ? "Captain" : "Player", phone: r.phone || "", email: r.email || "" },
+    ...members.map((m) => ({ name: m.name || "", role: "Player", phone: m.phone || "", email: m.email || "" }))];
 }
 
 export function initAdmin(scope: Scope) {
@@ -298,6 +294,12 @@ export function initAdmin(scope: Scope) {
       ["College", "CL name", "CL email", "CL phone", "ACL name", "ACL email", "ACL phone", "Registrations", "Active", "PIN"],
       COLLEGES.map((c) => [c.name, c.cl_name, c.cl_email, c.cl_phone, c.acl_name, c.acl_email, c.acl_phone, Number(c.registrations) || 0,
         c.active ? "Yes" : "No", c.pin || (c.pin_set ? "Set" : "")])];
+    if (key === "regs") {
+      const rows: Cell[][] = [];
+      for (const r of REGS) for (const p of regPeople(r)) rows.push([r.ref, r.event, r.team_name || "", p.name, p.role, p.phone || "", p.email || "",
+        r.college, r.registered_by || "", r.notify || "", r.checked_in_at ? "Yes" : "No", r.created_at || ""]);
+      return ["alpha-registrations", ["Ref", "Event", "Team", "Participant", "Role", "Phone", "Email", "College", "Registered by", "Confirmation", "Checked in", "Registered at"], rows];
+    }
     if (key === "records") {
       const rows: Cell[][] = [];
       for (const c of RECORDS) for (const ev of c.events) for (const en of ev.entries) for (const p of en.people) {
@@ -346,15 +348,21 @@ export function initAdmin(scope: Scope) {
     const ev = $<HTMLSelectElement>("#rEvent").value, col = $<HTMLSelectElement>("#rCollege").value, q = $<HTMLInputElement>("#rq").value.trim();
     REGS = await api(`/api/admin/registrations?event_id=${ev}&college_id=${col}&q=${encodeURIComponent(q)}`);
     if (!alive) return;
-    $("#regRows").innerHTML = REGS.map((r) => `<tr>
-      <td><span class="ref" style="font-size:.78rem">${esc(r.ref)}</span></td>
-      <td>${esc(r.event)}</td><td><b>${esc(r.name)}</b>${r.team_name ? `<div class="muted" style="font-size:.78rem">Team: ${esc(r.team_name)}</div>` : ""}${r.members && r.members.length ? `<div style="font-size:.78rem;line-height:1.5;margin-top:3px">${r.members.map((m: any) => esc(m.name)).join("<br>")}</div>` : ""}</td><td>${esc(r.email)}</td>
-      <td>${esc(r.college)}</td><td class="muted" style="font-size:.8rem">${esc(r.registered_by || "—")}</td>
-      <td style="font-size:.78rem">${esc(r.notify || "—")}</td><td>${entryBadge(r)}</td>
-      <td style="white-space:nowrap">
+    $("#regRows").innerHTML = REGS.map((r) => {
+      const ppl = regPeople(r), n = ppl.length, rs = n > 1 ? ` rowspan="${n}"` : "";
+      return ppl.map((p, i) => `<tr class="${i ? "mrow" : "mrow-first"}">
+      ${i ? "" : `<td${rs}><span class="ref" style="font-size:.78rem">${esc(r.ref)}</span></td>
+      <td${rs}>${esc(r.event)}${r.team_name ? `<div class="muted" style="font-size:.78rem">Team: ${esc(r.team_name)}</div>` : ""}</td>`}
+      <td>${i ? esc(p.name) : `<b>${esc(p.name)}</b>`} <span class="muted" style="font-size:.78rem">${n > 1 ? `(${esc(p.role)})` : ""}</span></td>
+      <td style="white-space:nowrap">${esc(p.phone || "—")}</td>
+      ${i ? "" : `<td${rs}>${esc(r.email)}</td>
+      <td${rs}>${esc(r.college)}</td><td${rs} class="muted" style="font-size:.8rem">${esc(r.registered_by || "—")}</td>
+      <td${rs} style="font-size:.78rem">${esc(r.notify || "—")}</td><td${rs}>${entryBadge(r)}</td>
+      <td${rs} style="white-space:nowrap">
         <button class="btn btn-ghost btn-sm" data-resend="${r.id}">Resend</button>
-        <button class="btn btn-danger btn-sm" data-del="${r.id}" data-ref="${esc(r.ref)}">Delete</button></td></tr>`).join("")
-      || `<tr><td colspan="9" class="muted" style="padding:24px">No registrations.</td></tr>`;
+        <button class="btn btn-danger btn-sm" data-del="${r.id}" data-ref="${esc(r.ref)}">Delete</button></td>`}</tr>`).join("");
+    }).join("")
+      || `<tr><td colspan="10" class="muted" style="padding:24px">No registrations.</td></tr>`;
   }
   ["rEvent", "rCollege"].forEach((id) => scope.on($("#" + id), "change", loadRegs));
   let rT: ReturnType<typeof setTimeout> | undefined;
@@ -372,7 +380,6 @@ export function initAdmin(scope: Scope) {
       catch (err: any) { toast(err.message, "err"); }
     }
   });
-  scope.on($("#rExport"), "click", () => downloadExport("csv"));
   scope.on($("#clearBtn"), "click", async () => {
     const sel = $<HTMLSelectElement>("#clearEvent");
     const ev = sel.value;
@@ -1161,13 +1168,14 @@ export function initAdmin(scope: Scope) {
         ${c.events.map((ev: any) => `
           <div style="margin-top:16px">
             <div class="section-title" style="font-size:1.15rem;margin:0 0 8px">${esc(ev.event)} <span class="muted" style="font-family:var(--body);font-size:.8rem">${esc(ev.group || "")} · ${ev.teams} team${ev.teams === 1 ? "" : "s"} · ${ev.participants} participant${ev.participants === 1 ? "" : "s"}</span></div>
-            <div class="tbl-wrap"><table class="data" style="min-width:560px"><thead><tr><th>Ref</th><th>Team / entry</th><th>Participants</th><th>Count</th><th>Check-in</th></tr></thead><tbody>
-            ${ev.entries.map((en: any) => `<tr>
-              <td><span class="ref" style="font-size:.78rem">${esc(en.ref)}</span></td>
-              <td><b>${esc(en.team_name || en.captain)}</b></td>
-              <td style="font-size:.85rem;line-height:1.6">${en.people.map((p: any) => `${esc(p.name)} <span class="muted">(${esc(p.role || "")})</span>`).join("<br>")}</td>
-              <td><b>${en.count}</b></td>
-              <td>${en.checked_in ? '<span class="pill open">In</span>' : '<span class="pill">—</span>'}</td></tr>`).join("")}
+            <div class="tbl-wrap"><table class="data" style="min-width:640px"><thead><tr><th>Ref</th><th>Team / entry</th><th>Participant</th><th>Phone</th><th>Count</th><th>Check-in</th></tr></thead><tbody>
+            ${ev.entries.map((en: any) => { const n = en.people.length || 1, rs = n > 1 ? ` rowspan="${n}"` : "";
+              return (en.people.length ? en.people : [{ name: en.captain, role: "", phone: "" }]).map((p: any, i: number) => `<tr class="${i ? "mrow" : "mrow-first"}">
+              ${i ? "" : `<td${rs}><span class="ref" style="font-size:.78rem">${esc(en.ref)}</span></td><td${rs}><b>${esc(en.team_name || en.captain)}</b></td>`}
+              <td>${esc(p.name)} <span class="muted">(${esc(p.role || "")})</span></td>
+              <td style="white-space:nowrap">${esc(p.phone || "—")}</td>
+              ${i ? "" : `<td${rs}><b>${en.count}</b></td>
+              <td${rs}>${en.checked_in ? '<span class="pill open">In</span>' : '<span class="pill">—</span>'}</td>`}</tr>`).join(""); }).join("")}
             </tbody></table></div>
           </div>`).join("")}
       </details>`).join("") || '<div class="card panel muted">No college has registered yet.</div>';

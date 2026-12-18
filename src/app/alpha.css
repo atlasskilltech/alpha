@@ -1094,3 +1094,7 @@ table.data{overflow-wrap:normal}
   .cd5-track{margin-top:30px}
 }
 @media (prefers-reduced-motion:reduce){.cd5-runner::after{animation:none}.cd5-fill,.cd5-runner,.cd5-meter i{transition:none}}
+
+/* admin tables: one row per team member; the entry's own cells span its members */
+table.data td[rowspan]{vertical-align:middle}
+table.data tr.mrow td{border-top:1px dashed rgba(120,160,255,.08)}
