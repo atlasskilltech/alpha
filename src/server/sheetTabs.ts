@@ -1,7 +1,7 @@
 /**
- * Live summary tabs in the connected Google Sheet, next to "Registrations": Dashboard, Scoring, College Records and
- * Colleges, the same tables as the admin portal. After a change (registration, delete, points, check-in, college or
- * event change) the four tabs are rewritten in full, at most once every few seconds.
+ * Live summary tabs in the connected Google Sheet, next to "Registrations": Dashboard, Scoring, College Records,
+ * Colleges and Check-in / QR, the same tables as the admin portal. After a change (registration, delete, points, check-in, college or
+ * event change) the tabs are rewritten in full, at most once every few seconds.
  * The sheet's Apps Script (Google Sheet & Backup tab) must be the version that understands action "tabs".
  */
 import { getSetting, nowIso, q, setSetting, type Row } from "./db";
@@ -73,10 +73,24 @@ export async function buildSheetTabs(): Promise<SheetTab[]> {
       count.get(c.id) || 0, c.active ? "Yes" : "No"]),
   };
 
-  return [dashboard, scoring, records, collegesTab];
+  // Check-in / QR tracker: one row per ticket (each QR = one registration), checked in first (newest on top), then the rest
+  const checkin: SheetTab = {
+    name: "Check-in / QR",
+    headers: ["Status", "Checked in at", "Ticket (QR) ref", "Event", "Group", "Team / entry", "Name", "College", "Phone", "Email", "People in entry"],
+    rows: [],
+  };
+  const done = regs.filter((r) => r.checked_in_at).sort((a, b) => String(b.checked_in_at).localeCompare(String(a.checked_in_at)));
+  const waiting = regs.filter((r) => !r.checked_in_at);
+  for (const r of [...done, ...waiting]) {
+    const people = r.kind === "pair" ? parseMembers(r.members).length || 1 : 1 + parseMembers(r.members).length;
+    checkin.rows.push([r.checked_in_at ? "Checked in" : "Not yet", r.checked_in_at || "", r.ref, r.event_name, r.event_group || "",
+      r.team_name || r.name, r.name, collegeName.get(r.college_id) || r.college || "", r.phone || "", r.email || "", people]);
+  }
+
+  return [dashboard, scoring, records, collegesTab, checkin];
 }
 
-/** Sends the four tabs now (when a sheet is connected). */
+/** Sends the tabs now (when a sheet is connected). */
 export async function pushSheetTabs() {
   if (!(await getSetting("sheet_webhook"))) return;
   const tabs = await buildSheetTabs();

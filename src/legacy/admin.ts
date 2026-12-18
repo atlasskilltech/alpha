@@ -11,7 +11,7 @@ import { exportTable, type Cell } from "@/lib/exportTable";
 import { api, esc, eventTags, kindLabel, rulesHtml, Scope, toast } from "./common";
 
 const APPS_SCRIPT = `// ALPHA -> Google Sheet (paste into Extensions > Apps Script). Version 2: Registrations + Dashboard, Scoring,
-// College Records and Colleges tabs, kept up to date by the website.
+// College Records, Colleges and Check-in / QR tabs, kept up to date by the website.
 const SHEET_NAME = 'Registrations';
 const KEY_COL = 'Ref';
 
@@ -68,7 +68,7 @@ function upsert_(sh, row) {
   else sh.appendRow(values);
 }
 
-// a whole tab (Dashboard, Scoring, College Records, Colleges), rewritten each time
+// a whole tab (Dashboard, Scoring, College Records, Colleges, Check-in / QR), rewritten each time
 function writeTab_(t, updated) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(t.name);

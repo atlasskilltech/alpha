@@ -1393,7 +1393,7 @@ on("POST", "/api/admin/sheet/sync", tab("sheet")(async () => {
   const rows = (await q(REG_SQL + " ORDER BY r.created_at")).map(sheetRow);
   for (let i = 0; i < rows.length; i += 200) await pushSheet({ action: "upsert", rows: rows.slice(i, i + 200) });
   later(() => pushSheetTabs());
-  return json({ ok: true, sent: rows.length, note: "Sync running in background (Registrations, Dashboard, Scoring, College Records, Colleges). Check status in a few seconds." });
+  return json({ ok: true, sent: rows.length, note: "Sync running in background (Registrations, Dashboard, Scoring, College Records, Colleges, Check-in / QR). Check status in a few seconds." });
 }));
 
 const csvCell = (v: unknown) => { const s = v === null || v === undefined ? "" : String(v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
