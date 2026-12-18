@@ -1,5 +1,5 @@
 /**
- * "Pick your arena": a 3D carousel of three arenas (All Events, Indoor, Outdoor; design 02 on /arena-designs).
+ * "Pick your arena": a 3D carousel of three arenas (All Events, Indoor, Outdoor).
  * The front card opens that arena's event cards straight away; a side card turns to the front.
  */
 import { esc, cardRulesButton, showCardRules, statusPill, Scope } from "./common";
