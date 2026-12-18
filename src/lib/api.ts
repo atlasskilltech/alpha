@@ -162,6 +162,21 @@ export const api = {
       if (!res.ok) throw new ApiError(res.status, data.error || "Upload failed");
       return data;
     },
+    uploadGallery: async (file: File, replace = ""): Promise<Ok & { item: { id: string; kind: string; url: string; size: string } }> => {
+      if (PREVIEW_MODE) {
+        const { previewUploadGallery } = await import("./mock/server");
+        const r = previewUploadGallery(file, replace);
+        if (r.status >= 400) throw new ApiError(r.status, String((r.data as { error: string }).error));
+        return r.data as Ok & { item: { id: string; kind: string; url: string; size: string } };
+      }
+      const fd = new FormData();
+      fd.append("file", file);
+      if (replace) fd.append("replace", replace);
+      const res = await fetch(`${BASE}/api/admin/gallery`, { method: "POST", body: fd, credentials: "include" });
+      const data = await res.json().catch(() => ({ error: res.status === 413 ? "The file is too large for the server" : "Upload failed" }));
+      if (!res.ok) throw new ApiError(res.status, data.error || "Upload failed");
+      return data;
+    },
     setMusic: (name: string) => put<Ok>("/api/admin/music/active", { name }),
     deleteMusic: (name: string) => del<Ok>(`/api/admin/music/${encodeURIComponent(name)}`),
 

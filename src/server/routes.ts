@@ -16,6 +16,8 @@ import { prncCodeEmail, prncSummaryEmail } from "./prncEmail";
 import { pinEmail, sponsorTeamEmail, ticketLinksEmail } from "./siteEmails";
 import { checkPassword, hashPassword } from "./password";
 import { readSession, sessionCookie, type SessionData } from "./session";
+import { galleryItems, galleryKind, galleryType, readGalleryLocal, removeGalleryFile, saveGallery, storeGalleryFile } from "./gallery";
+import { isTileSize, type GalleryItem } from "@/lib/gallery";
 import { extOf, findTrack, MUSIC_EXT, readLocal, contentType, removeTrack, secureFilename, storeTrack, trackUrl, tracks } from "./music";
 
 // ------------------------------------------------------------------ request context
@@ -158,7 +160,7 @@ const hit = (key: string) => attempts.set(key, [...(attempts.get(key) || []), Da
 export const TABS: [string, string][] = [
   ["dash", "Dashboard"], ["regs", "Registrations"], ["score", "Scoring"], ["scan", "Check-in / QR"],
   ["records", "College Records"], ["colleges", "Colleges & CL/ACL"], ["msgs", "Messages"], ["events", "Events & Window"],
-  ["countdown", "Countdown"], ["music", "Music"], ["sheet", "Google Sheet & Backup"], ["content", "Page Text"], ["prnc", "PRNC"], ["sponsors", "Sponsors"],
+  ["countdown", "Countdown"], ["music", "Music"], ["gallery", "Legacy Gallery"], ["sheet", "Google Sheet & Backup"], ["content", "Page Text"], ["prnc", "PRNC"], ["sponsors", "Sponsors"],
   ["access", "Access"],
 ];
 const ALL_TABS = TABS.map(([k]) => k);
@@ -1307,6 +1309,58 @@ on("DELETE", "/api/admin/music/:name*", tab("music")(async (c) => {
   const name = c.p.name.split(/[\\/]/).pop() || "";
   await removeTrack(name);
   if ((await getSetting("music_track")) === name) await setSetting("music_track", "");
+  return json({ ok: true });
+}));
+
+// ------------------------------------------------------------------ legacy gallery (home page collage)
+const publicItem = (it: GalleryItem) => ({ id: it.id, kind: it.kind, url: it.url, size: it.size });
+on("GET", "/api/gallery", async () => json((await galleryItems()).map(publicItem)));
+
+on("GET", "/api/gallery/file/:name", async (c) => {
+  const data = readGalleryLocal(c.p.name);
+  if (!data) return json({ error: "Not found" }, 404);
+  return new Response(new Uint8Array(data), { headers: { "Content-Type": galleryType(c.p.name), "Cache-Control": "public, max-age=31536000, immutable" } });
+});
+
+on("GET", "/api/admin/gallery", tab("gallery")(async () => json((await galleryItems()).map(publicItem))));
+
+/** Upload a photo or video: added at the end, or (replace=<id>) put in place of that tile, keeping its size. */
+on("POST", "/api/admin/gallery", tab("gallery")(async (c) => {
+  let f: File | null = null, replace = "";
+  try { const fd = await c.req.formData(); const v = fd.get("file"); f = v instanceof File ? v : null; replace = String(fd.get("replace") || ""); }
+  catch { f = null; }
+  if (!f || !f.name) return json({ error: "Choose a photo or video" }, 400);
+  const kind = galleryKind(f.name);
+  if (!kind) return json({ error: "Only photos (jpg, png, webp, gif, avif) or videos (mp4, webm, mov) are allowed" }, 400);
+  const max = kind === "video" ? 150 : 20;
+  if (f.size > max * 1024 * 1024) return json({ error: `The file is too large (${kind === "video" ? "videos" : "photos"} up to ${max} MB)` }, 413);
+  const items = await galleryItems();
+  const at = replace ? items.findIndex((x) => x.id === replace) : -1;
+  if (replace && at < 0) return json({ error: "That tile no longer exists. Refresh the page." }, 404);
+  const item = await storeGalleryFile(f.name, Buffer.from(await f.arrayBuffer()), at >= 0 ? items[at].size : "");
+  if (at >= 0) { await removeGalleryFile(items[at]); items[at] = item; } else items.push(item);
+  await saveGallery(items);
+  return json({ ok: true, item: publicItem(item) });
+}));
+
+/** New order and tile sizes: the same tiles, listed as [{ id, size }]. */
+on("PUT", "/api/admin/gallery", tab("gallery")(async (c) => {
+  const list = (await c.body()).items;
+  if (!Array.isArray(list)) return json({ error: "Send the list of tiles" }, 400);
+  const items = await galleryItems(), byId = new Map(items.map((x) => [x.id, x]));
+  const ids = list.map((x: { id?: unknown }) => String(x?.id ?? ""));
+  if (ids.length !== items.length || new Set(ids).size !== ids.length || ids.some((id) => !byId.has(id))) {
+    return json({ error: "The gallery changed in the meantime. Refresh the page." }, 409);
+  }
+  await saveGallery(list.map((x: { id: string; size?: unknown }) => ({ ...byId.get(String(x.id))!, size: isTileSize(x.size) ? x.size : byId.get(String(x.id))!.size })));
+  return json({ ok: true });
+}));
+
+on("DELETE", "/api/admin/gallery/:id", tab("gallery")(async (c) => {
+  const items = await galleryItems(), it = items.find((x) => x.id === c.p.id);
+  if (!it) return json({ error: "That tile no longer exists" }, 404);
+  await removeGalleryFile(it);
+  await saveGallery(items.filter((x) => x !== it));
   return json({ ok: true });
 }));
 

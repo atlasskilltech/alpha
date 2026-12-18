@@ -1,7 +1,9 @@
 /** Port of static/home.js: event names strip + orbit, registration status, gallery, lightbox, hero video. */
 import { api, esc, Scope } from "./common";
 import type { ShelfEvent } from "./shelf";
-import { media } from "@/lib/media";
+import { reveal } from "./fx";
+import { mediaUrl } from "@/lib/api";
+import { DEFAULT_GALLERY, type GalleryItem } from "@/lib/gallery";
 
 // Scrolling strip and orbit always show the current event names (no hard-coded list)
 function paintNames(list: ShelfEvent[]) {
@@ -38,18 +40,26 @@ export function initHome(scope: Scope, renderShelf: (list: ShelfEvent[]) => void
     }
   }
 
-  // Gallery: legacy photos with varied tile sizes
-  const PHOTOS = Array.from({ length: 12 }, (_, i) => media(`photos/legacy-${String(i + 1).padStart(2, "0")}.webp`));
-  const SIZES = ["w2", "", "", "", "", "h2", "", "", "w2", "", "", ""];
+  // Gallery: photos and videos set in the admin portal (Legacy Gallery), in its order and tile sizes
   const gallery = document.getElementById("gallery");
   if (gallery) {
-    gallery.innerHTML = PHOTOS.map((src, i) =>
-      `<figure class="shot ${SIZES[i] || ""}" data-src="${src}"><img src="${src}" loading="lazy" decoding="async" alt="ALPHA legacy moment ${i + 1}"></figure>`).join("");
+    const paint = (list: GalleryItem[]) => {
+      const items = list.map((it) => ({ ...it, url: mediaUrl(it.url) }));
+      gallery.innerHTML = items.map((it, i) => `<figure class="shot ${it.size || ""}${it.kind === "video" ? " is-video" : ""}" data-src="${esc(it.url)}" data-kind="${it.kind}">${it.kind === "video"
+        ? `<video src="${esc(it.url)}" muted loop playsinline autoplay preload="metadata" aria-label="ALPHA legacy video ${i + 1}"></video><span class="shot-play" aria-hidden="true">&#9654;</span>`
+        : `<img src="${esc(it.url)}" loading="lazy" decoding="async" alt="ALPHA legacy moment ${i + 1}">`}</figure>`).join("");
+      reveal(scope, [...gallery.querySelectorAll(".shot")]);
+    };
+    api<GalleryItem[]>("/api/gallery")
+      .then((items) => { if (alive) paint(Array.isArray(items) ? items : DEFAULT_GALLERY); })
+      .catch(() => { if (alive) paint(DEFAULT_GALLERY); });
     scope.on(gallery, "click", (e: MouseEvent) => {
       const f = (e.target as Element).closest<HTMLElement>(".shot"); if (!f) return;
       const lb = document.createElement("div"); lb.className = "lightbox";
-      lb.innerHTML = `<img src="${f.dataset.src}" alt="">`;
-      lb.onclick = () => lb.remove();
+      lb.innerHTML = f.dataset.kind === "video"
+        ? `<video src="${esc(f.dataset.src || "")}" controls autoplay playsinline></video>`
+        : `<img src="${esc(f.dataset.src || "")}" alt="">`;
+      lb.onclick = (ev) => { if ((ev.target as Element).tagName !== "VIDEO") lb.remove(); };
       document.body.appendChild(lb);
     });
     scope.add(() => document.querySelectorAll(".lightbox").forEach((l) => l.remove()));

@@ -54,6 +54,7 @@ export function AdminPage() {
             <button data-tab="events">Events &amp; Window</button>
             <button data-tab="countdown">Countdown</button>
             <button data-tab="music">Music</button>
+            <button data-tab="gallery">Legacy Gallery</button>
             <button data-tab="sheet">Google Sheet &amp; Backup</button>
             <button data-tab="content">Page Text</button>
             <button data-tab="prnc">PRNC</button>
@@ -243,6 +244,22 @@ export function AdminPage() {
                 <button className="btn btn-primary btn-sm" id="musicUpload">Upload track</button>
               </div>
               <div id="musicList"></div>
+            </div>
+          </section>
+
+          <section className="tab hidden" id="tab-gallery" style={{ padding: 0 }}>
+            <div className="card panel">
+              <h3 style={h3}>Legacy gallery (Last year&apos;s ALPHA)</h3>
+              <p className="muted" style={mutedP}>The photos and videos of the &quot;Last year&apos;s ALPHA&quot; collage on the home page, shown here the same way.
+                <b> Drag</b> a tile to move it (or use the arrows), pick its <b>size</b>, <b>Replace</b> its file or <b>Delete</b> it. Changes go live straight away.
+                Photos: jpg, png, webp, gif or avif up to 20 MB. Videos: mp4, webm or mov up to 150 MB (they play silently in the collage, with sound when opened).</p>
+              <div className="toolbar" style={{ margin: "0 0 16px" }}>
+                <input type="file" id="galFile" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime,.mov,.m4v" />
+                <button className="btn btn-primary btn-sm" id="galUpload">Add photos / videos</button>
+                <span className="muted" id="galStatus" style={{ fontSize: ".88rem" }}></span>
+              </div>
+              <input type="file" id="galReplace" hidden accept="image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime,.mov,.m4v" />
+              <div className="legacy-grid gal-admin" id="galGrid"></div>
             </div>
           </section>
 

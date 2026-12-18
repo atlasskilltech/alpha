@@ -6,6 +6,7 @@
  */
 import jsQR from "jsqr";
 import { api as apiWrap, mediaUrl, PREVIEW_MODE } from "@/lib/api";
+import { TILE_SIZES } from "@/lib/gallery";
 import { api, esc, eventTags, kindLabel, rulesHtml, Scope, toast } from "./common";
 
 const APPS_SCRIPT = `// ALPHA registrations -> Google Sheet (paste into Extensions > Apps Script)
@@ -244,7 +245,7 @@ export function initAdmin(scope: Scope) {
     if (name !== "scan") stopCam();
     const loaders: Record<string, () => unknown> = {
       dash: loadDash, regs: loadRegs, score: loadScore, scan: loadScan, colleges: () => { loadColleges(); loadManualOptions(); },
-      msgs: loadMsgs, events: loadEventsAdmin, sheet: loadSheet, music: loadMusic, countdown: loadCountdown, content: loadContentAdmin, access: loadAccess, records: loadRecords, sponsors: loadSponsors, prnc: loadPrnc,
+      msgs: loadMsgs, events: loadEventsAdmin, sheet: loadSheet, music: loadMusic, gallery: loadGallery, countdown: loadCountdown, content: loadContentAdmin, access: loadAccess, records: loadRecords, sponsors: loadSponsors, prnc: loadPrnc,
     };
     (loaders[name] || (() => {}))();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -754,6 +755,103 @@ export function initAdmin(scope: Scope) {
       if (u) { await api("/api/admin/music/active", { method: "PUT", body: { name: u.dataset.musicUse } }); toast("Now playing on the site"); loadMusic(); }
       if (d && confirm("Delete this track?")) { await api("/api/admin/music/" + encodeURIComponent(d.dataset.musicDel!), { method: "DELETE" }); toast("Deleted"); loadMusic(); }
     } catch (err: any) { toast(err.message, "err"); }
+  });
+
+  // ---------- Legacy Gallery tab: the home page collage, same layout; drag or arrows to move, size, replace, delete
+  let GAL: { id: string; kind: string; url: string; size: string }[] = [];
+  async function loadGallery() {
+    GAL = await api("/api/admin/gallery");
+    if (alive) paintGallery();
+  }
+  function paintGallery() {
+    const sizes = TILE_SIZES.map(([k, l]) => [k, l] as [string, string]);
+    $("#galGrid").innerHTML = GAL.map((it, i) => `
+      <figure class="shot ${it.size || ""}" draggable="true" data-gi="${i}">
+        ${it.kind === "video"
+          ? `<video src="${esc(mediaUrl(it.url))}" muted loop playsinline autoplay preload="metadata"></video>`
+          : `<img src="${esc(mediaUrl(it.url))}" loading="lazy" alt="">`}
+        <span class="gal-n">${i + 1}${it.kind === "video" ? " · Video" : ""}</span>
+        <div class="gal-tools">
+          <button type="button" class="btn btn-ghost btn-sm" data-gmove="-1" title="Move back" ${i === 0 ? "disabled" : ""}>&#8592;</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-gmove="1" title="Move forward" ${i === GAL.length - 1 ? "disabled" : ""}>&#8594;</button>
+          <select data-gsize aria-label="Tile size">${sizes.map(([k, l]) => `<option value="${k}" ${k === (it.size || "") ? "selected" : ""}>${l}</option>`).join("")}</select>
+          <button type="button" class="btn btn-ghost btn-sm" data-grep>Replace</button>
+          <button type="button" class="btn btn-danger btn-sm" data-gdel>Delete</button>
+        </div>
+      </figure>`).join("") || '<div class="muted">No photos or videos yet. Add some above.</div>';
+  }
+  async function saveGallery(msg: string) {
+    try { await api("/api/admin/gallery", { method: "PUT", body: { items: GAL.map((x) => ({ id: x.id, size: x.size })) } }); toast(msg); }
+    catch (err: any) { toast(err.message, "err"); }
+    loadGallery();
+  }
+  const moveTile = (from: number, to: number) => {
+    if (to < 0 || to >= GAL.length || from === to) return false;
+    const [it] = GAL.splice(from, 1); GAL.splice(to, 0, it); paintGallery(); return true;
+  };
+  async function uploadGallery(files: File[], replace = "") {
+    const st = $("#galStatus");
+    let done = 0;
+    for (const f of files) {
+      st.textContent = `Uploading ${done + 1} of ${files.length}: ${f.name}…`;
+      try { await apiWrap.admin.uploadGallery(f, replace); done++; }
+      catch (err: any) { toast(`${f.name}: ${err.message || "Upload failed"}`, "err"); }
+    }
+    st.textContent = "";
+    if (done) toast(replace ? "Replaced" : `${done} added to the gallery`);
+    loadGallery();
+  }
+  scope.on($("#galUpload"), "click", () => {
+    const input = $<HTMLInputElement>("#galFile");
+    const files = [...(input.files || [])];
+    if (!files.length) return toast("Choose photos or videos first", "err");
+    input.value = "";
+    uploadGallery(files);
+  });
+  let replaceId = "";
+  scope.on($("#galReplace"), "change", () => {
+    const input = $<HTMLInputElement>("#galReplace");
+    const f = input.files && input.files[0]; input.value = "";
+    if (f && replaceId) uploadGallery([f], replaceId);
+  });
+  const grid = $<HTMLElement>("#galGrid");
+  const tileIndex = (t: Element) => Number(t.closest<HTMLElement>("[data-gi]")?.dataset.gi ?? -1);
+  scope.on(grid, "click", async (e: Event) => {
+    const t = e.target as Element, i = tileIndex(t);
+    if (i < 0) return;
+    const mv = t.closest<HTMLElement>("[data-gmove]");
+    if (mv) { if (moveTile(i, i + Number(mv.dataset.gmove))) saveGallery("Moved"); return; }
+    if (t.closest("[data-grep]")) { replaceId = GAL[i].id; $<HTMLInputElement>("#galReplace").click(); return; }
+    if (t.closest("[data-gdel]")) {
+      if (!confirm("Delete this " + (GAL[i].kind === "video" ? "video" : "photo") + " from the gallery?")) return;
+      try { await api("/api/admin/gallery/" + encodeURIComponent(GAL[i].id), { method: "DELETE" }); toast("Deleted"); }
+      catch (err: any) { toast(err.message, "err"); }
+      loadGallery();
+    }
+  });
+  scope.on(grid, "change", (e: Event) => {
+    const sel = (e.target as Element).closest<HTMLSelectElement>("[data-gsize]"); if (!sel) return;
+    const i = tileIndex(sel); if (i < 0) return;
+    GAL[i].size = sel.value; paintGallery(); saveGallery("Size changed");
+  });
+  let dragFrom = -1;
+  scope.on(grid, "dragstart", (e: DragEvent) => {
+    dragFrom = tileIndex(e.target as Element);
+    (e.target as HTMLElement).classList.add("dragging");
+    e.dataTransfer?.setData("text/plain", String(dragFrom));
+  });
+  scope.on(grid, "dragend", () => { dragFrom = -1; grid.querySelectorAll(".drop-on,.dragging").forEach((x) => x.classList.remove("drop-on", "dragging")); });
+  scope.on(grid, "dragover", (e: DragEvent) => {
+    const to = tileIndex(e.target as Element); if (dragFrom < 0 || to < 0) return;
+    e.preventDefault();
+    grid.querySelectorAll(".drop-on").forEach((x) => x.classList.remove("drop-on"));
+    (e.target as Element).closest(".shot")?.classList.add("drop-on");
+  });
+  scope.on(grid, "drop", (e: DragEvent) => {
+    e.preventDefault();
+    const to = tileIndex(e.target as Element);
+    if (dragFrom >= 0 && to >= 0 && moveTile(dragFrom, to)) saveGallery("Moved");
+    dragFrom = -1;
   });
 
   // ---------- Countdown tab

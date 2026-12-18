@@ -8,6 +8,7 @@
 import type { EventKind, RegStatus } from "../types";
 import { checkGenders, cleanRules } from "../eventRules";
 import { EVENT_CATALOG, catalogEvent } from "../eventCatalog";
+import { DEFAULT_GALLERY, GALLERY_IMAGE_EXT, GALLERY_VIDEO_EXT, isTileSize, type GalleryItem } from "../gallery";
 
 type Row = Record<string, unknown>;
 
@@ -743,6 +744,22 @@ on("GET", "/api/admin/export.csv", ({ db }) => {
 on("GET", "/api/admin/backup.json", ({ db }) => JSON.stringify({ exported_at: nowIso(), events: db.events,
   colleges: db.colleges.map(({ college_pin: _pin, ...c }) => { void _pin; return c; }), registrations: db.registrations }, null, 2), "super");
 
+on("GET", "/api/gallery", ({ db }) => liveGallery(db).map(({ id, kind, url, size }) => ({ id, kind, url, size })));
+on("GET", "/api/admin/gallery", ({ db }) => liveGallery(db).map(({ id, kind, url, size }) => ({ id, kind, url, size })), "admin");
+on("PUT", "/api/admin/gallery", ({ db, body }) => {
+  const items = liveGallery(db), byId = new Map(items.map((x) => [x.id, x]));
+  const list = Array.isArray(body.items) ? (body.items as { id: string; size?: unknown }[]) : [];
+  if (list.length !== items.length || list.some((x) => !byId.has(x.id))) fail(409, "The gallery changed in the meantime. Refresh the page.");
+  db.settings.gallery_items = JSON.stringify(list.map((x) => { const it = byId.get(x.id)!; return { ...it, url: it.file ? "" : it.url, size: isTileSize(x.size) ? x.size : it.size }; }));
+  return { ok: true };
+}, "admin");
+on("DELETE", "/api/admin/gallery/:id", ({ db, params }) => {
+  const items = liveGallery(db);
+  const id = decodeURIComponent(params[0]);
+  if (!items.some((x) => x.id === id)) fail(404, "That tile no longer exists");
+  db.settings.gallery_items = JSON.stringify(items.filter((x) => x.id !== id).map((x) => (x.file ? { ...x, url: "" } : x)));
+  return { ok: true };
+}, "admin");
 on("GET", "/api/admin/music", ({ db }) => db.music.map((t) => ({ name: t.name, url: blobUrls.get(t.name) || t.url, active: t.name === db.settings.music_track })), "super");
 on("PUT", "/api/admin/music/active", ({ db, body }) => {
   const name = String(body.name || "");
@@ -815,6 +832,25 @@ export function previewUploadMusic(file: File) {
   if (!db.settings.music_track) db.settings.music_track = name;
   save();
   return { status: 200, data: { ok: true, name } };
+}
+
+// legacy gallery: uploads live as blob URLs for this browser tab only
+const galleryOf = (db: DB): GalleryItem[] => { try { return db.settings.gallery_items ? JSON.parse(db.settings.gallery_items) : DEFAULT_GALLERY; } catch { return DEFAULT_GALLERY; } };
+const liveGallery = (db: DB) => galleryOf(db).filter((x) => !x.file || blobUrls.has(x.file)).map((x) => ({ ...x, url: x.file ? blobUrls.get(x.file)! : x.url }));
+export function previewUploadGallery(file: File, replace = "") {
+  const db = load();
+  if (!getSession().admin) return { status: 401, data: { error: "Admin login required" } };
+  const ext = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+  const kind = GALLERY_IMAGE_EXT.includes(ext) ? "image" : GALLERY_VIDEO_EXT.includes(ext) ? "video" : null;
+  if (!kind) return { status: 400, data: { error: "Only photos (jpg, png, webp, gif, avif) or videos (mp4, webm, mov) are allowed" } };
+  const items = liveGallery(db), at = replace ? items.findIndex((x) => x.id === replace) : -1;
+  const id = Math.random().toString(36).slice(2, 10), name = `${id}${ext}`;
+  blobUrls.set(name, URL.createObjectURL(file));
+  const item: GalleryItem = { id, kind, url: "", size: at >= 0 ? items[at].size : "", file: name, where: "local" };
+  if (at >= 0) items[at] = item; else items.push(item);
+  db.settings.gallery_items = JSON.stringify(items.map((x) => (x.file ? { ...x, url: "" } : x)));
+  save();
+  return { status: 200, data: { ok: true, item: { ...item, url: blobUrls.get(name) } } };
 }
 
 export async function previewFetch(method: string, url: string, body?: unknown): Promise<{ status: number; data: unknown }> {
