@@ -765,6 +765,10 @@ export function initAdmin(scope: Scope) {
     const s = await api("/api/admin/stats");
     if (!alive) return;
     $<HTMLInputElement>("#sheetUrl").value = s.sheet_webhook || "";
+    $<HTMLInputElement>("#sheetLink").value = s.sheet_link || "";
+    $("#sheetOpenBox").innerHTML = s.sheet_link
+      ? `<a class="btn btn-primary" href="${esc(s.sheet_link)}" target="_blank" rel="noopener">Open Google Sheet ↗</a>`
+      : '<span class="muted" style="font-size:.88rem">Paste the sheet\'s link below to open it from here.</span>';
     $("#sheetStatus").innerHTML = `Registrations tab: ${esc(s.sheet_last_status)}<br>Dashboard / Scoring / College Records / Colleges tabs: ${esc(s.sheet_tabs_status || "Not updated yet")}`;
   }
   scope.on($("#sheetSave"), "click", async () => {
@@ -775,10 +779,9 @@ export function initAdmin(scope: Scope) {
     try { const r = await api("/api/admin/sheet/sync", { body: {} }); toast(`Syncing ${r.sent} registrations…`); later(loadSheet, 4000); }
     catch (err: any) { toast(err.message, "err"); }
   });
-  // Backup links: the real server URL, or a file made from the preview backend's data
-  document.querySelectorAll<HTMLAnchorElement>("#tab-sheet a[data-download]").forEach((a) => {
-    if (!PREVIEW_MODE) { a.href = mediaUrl(a.getAttribute("href")!); return; }
-    scope.on(a, "click", (e: Event) => { e.preventDefault(); downloadExport(a.dataset.download === "csv" ? "csv" : "json"); });
+  scope.on($("#sheetLinkSave"), "click", async () => {
+    try { await api("/api/admin/sheet/link", { body: { link: $<HTMLInputElement>("#sheetLink").value.trim() } }); toast("Sheet link saved"); loadSheet(); }
+    catch (err: any) { toast(err.message, "err"); }
   });
 
   // ---------- Music tab

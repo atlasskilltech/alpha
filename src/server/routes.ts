@@ -166,7 +166,7 @@ const hit = (key: string) => attempts.set(key, [...(attempts.get(key) || []), Da
 export const TABS: [string, string][] = [
   ["dash", "Dashboard"], ["regs", "Registrations"], ["score", "Scoring"], ["scan", "Check-in / QR"],
   ["records", "College Records"], ["colleges", "Colleges & CL/ACL"], ["msgs", "Messages"], ["events", "Events & Window"],
-  ["countdown", "Countdown"], ["music", "Music"], ["gallery", "Legacy Gallery"], ["sheet", "Google Sheet & Backup"], ["content", "Page Text"], ["prnc", "PRNC"], ["sponsors", "Sponsors"],
+  ["countdown", "Countdown"], ["music", "Music"], ["gallery", "Legacy Gallery"], ["sheet", "Google Sheet"], ["content", "Page Text"], ["prnc", "PRNC"], ["sponsors", "Sponsors"],
   ["access", "Access"],
 ];
 const ALL_TABS = TABS.map(([k]) => k);
@@ -946,6 +946,7 @@ on("GET", "/api/admin/stats", admin(async () => {
     sheet_webhook: await getSetting("sheet_webhook"),
     sheet_last_status: await getSetting("sheet_last_status", "Not synced yet"),
     sheet_tabs_status: await getSetting("sheet_tabs_status", "Not updated yet"),
+    sheet_link: await getSetting("sheet_link"),
   });
 }));
 
@@ -1248,6 +1249,16 @@ on("POST", "/api/admin/sheet", tab("sheet")(async (c) => {
     return json({ error: "Paste the Apps Script Web App URL (starts with https://script.google.com/)" }, 400);
   }
   await setSetting("sheet_webhook", url);
+  return json({ ok: true });
+}));
+
+/** The Google Sheet's own address, for the "Open Google Sheet" button. */
+on("POST", "/api/admin/sheet/link", tab("sheet")(async (c) => {
+  const link = clean((await c.body()).link, 400);
+  if (link && !/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/.test(link)) {
+    return json({ error: "Paste the Google Sheet link (starts with https://docs.google.com/spreadsheets/d/)" }, 400);
+  }
+  await setSetting("sheet_link", link);
   return json({ ok: true });
 }));
 

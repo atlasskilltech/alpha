@@ -61,7 +61,7 @@ export function AdminPage() {
             <button data-tab="countdown">Countdown</button>
             <button data-tab="music">Music</button>
             <button data-tab="gallery">Legacy Gallery</button>
-            <button data-tab="sheet">Google Sheet &amp; Backup</button>
+            <button data-tab="sheet">Google Sheet</button>
             <button data-tab="content">Page Text</button>
             <button data-tab="prnc">PRNC</button>
             <button data-tab="sponsors">Sponsors</button>
@@ -385,26 +385,24 @@ export function AdminPage() {
                 <p className="muted" style={{ fontSize: ".85rem", marginTop: 14 }} id="sheetStatus"></p>
               </div>
               <div className="card panel">
-                <h3 style={h3}>Backup</h3>
-                <p className="muted" style={mutedP}>Download a full copy before clearing entries or going live.</p>
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                  <a className="btn btn-ghost btn-sm" href="/api/admin/export.csv" data-download="csv">Download CSV</a>
-                  <a className="btn btn-ghost btn-sm" href="/api/admin/backup.json" data-download="json">Download full backup (JSON)</a>
-                </div>
+                <h3 style={h3}>Your Google Sheet</h3>
+                <p className="muted" style={mutedP}>Tabs: Registrations, Dashboard, Scoring, College Records and Colleges, updated live by the website.</p>
+                <div id="sheetOpenBox" style={{ marginBottom: 14 }}></div>
+                <div className="field"><label>Google Sheet link</label><input id="sheetLink" placeholder="https://docs.google.com/spreadsheets/d/…/edit" /></div>
+                <button className="btn btn-ghost btn-sm" id="sheetLinkSave">Save link</button>
               </div>
             </div>
-            <div className="card panel" style={{ marginTop: 18 }}>
-              <h3 style={{ fontSize: "1.4rem", color: "#fff" }}>Connect the Google Sheet (5 minutes)</h3>
-              <ol className="rules" style={{ listStyle: "decimal", paddingLeft: 20 }}>
-                <li>Create a Google Sheet named &quot;ALPHA Registrations&quot;.</li>
-                <li>Extensions → Apps Script. Delete the default code, paste the script below, and save.</li>
-                <li>Deploy → New deployment → Web app. Execute as <b>Me</b>, access <b>Anyone</b>. Authorise.</li>
-                <li>Paste the Web App URL above, press <b>Save URL</b>, then <b>Sync all now</b>.</li>
+            <details className="card panel" style={{ marginTop: 18 }}>
+              <summary style={{ cursor: "pointer", fontSize: "1.1rem", color: "#fff", fontWeight: 700 }}>Set up or update the sheet&apos;s script</summary>
+              <ol className="rules" style={{ listStyle: "decimal", paddingLeft: 20, marginTop: 12 }}>
+                <li>In the Google Sheet: Extensions → Apps Script. Delete the old code, paste the script below, and save (Ctrl + S).</li>
+                <li>First time: Deploy → New deployment → Web app. Execute as <b>Me</b>, access <b>Anyone</b>. Authorise, then paste the Web App URL above and press <b>Save URL</b>.</li>
+                <li>Updating the script: Deploy → Manage deployments → ✏️ → Version: <b>New version</b> → Deploy (the URL stays the same).</li>
+                <li>Press <b>Sync all now</b>.</li>
               </ol>
-              <p className="muted" style={{ fontSize: ".82rem", marginTop: 10 }}>If your sheet was created before this update, add a column named <b>Registered By</b> at the end. Without it, that column is simply left out.</p>
               <pre className="code" id="appsScript" style={{ marginTop: 14 }}></pre>
               <button className="btn btn-ghost btn-sm" id="copyScript" style={{ marginTop: 10 }}>Copy script</button>
-            </div>
+            </details>
           </section>
 
         </div></main>

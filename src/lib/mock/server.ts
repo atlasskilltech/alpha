@@ -566,7 +566,7 @@ on("GET", "/api/admin/stats", ({ db }) => ({
   colleges: db.colleges.length,
   events: eventsPublic(db).map((e) => ({ id: e.id, name: e.name, slug: e.slug, description: e.description, reg_open: e.reg_open, reg_status: e.reg_status, status: e.status, kind: e.kind, capacity: e.capacity,
     registered: e.registered, checked_in: db.registrations.filter((r) => r.event_id === e.id && r.checked_in_at).length })),
-  sheet_webhook: db.settings.sheet_webhook || "", sheet_last_status: db.settings.sheet_last_status || "Not synced yet",
+  sheet_webhook: db.settings.sheet_webhook || "", sheet_last_status: db.settings.sheet_last_status || "Not synced yet", sheet_link: db.settings.sheet_link || "",
 }), "admin");
 on("GET", "/api/admin/registrations", ({ db, query }) => {
   const ev = query.get("event_id"), col = query.get("college_id"), qs = clean(query.get("q"), 80).toLowerCase();
@@ -730,6 +730,12 @@ on("POST", "/api/admin/sheet", ({ db, body }) => {
   const url = clean(body.url, 400);
   if (url && !url.startsWith("https://script.google.com/")) fail(400, "Paste the Apps Script Web App URL (starts with https://script.google.com/)");
   db.settings.sheet_webhook = url;
+  return { ok: true };
+}, "super");
+on("POST", "/api/admin/sheet/link", ({ db, body }) => {
+  const link = clean(body.link, 400);
+  if (link && !/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/.test(link)) fail(400, "Paste the Google Sheet link (starts with https://docs.google.com/spreadsheets/d/)");
+  db.settings.sheet_link = link;
   return { ok: true };
 }, "super");
 on("POST", "/api/admin/sheet/sync", ({ db }) => {
