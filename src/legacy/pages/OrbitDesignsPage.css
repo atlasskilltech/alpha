@@ -1,0 +1,106 @@
+/* /orbit-designs: six options for the ALPHA + event names orbit. Page bits are ox-, designs ox1…ox6 */
+.ox-page .page-head .lead{max-width:740px}
+.ox-jump{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0 10px;position:sticky;top:76px;z-index:20;padding:10px 0;
+  background:linear-gradient(180deg,rgba(3,5,10,.92),rgba(3,5,10,.6));backdrop-filter:blur(8px)}
+.ox-jump a{padding:8px 14px;border:1px solid rgba(127,216,255,.3);border-radius:999px;color:#cfe9ff;font-size:.84rem;text-decoration:none;transition:.25s}
+.ox-jump a b{color:var(--cyan);margin-right:4px}
+.ox-jump a:hover{border-color:var(--cyan);background:rgba(56,225,255,.08)}
+.ox-sec{padding:60px 0 30px;border-bottom:1px solid rgba(127,216,255,.1);scroll-margin-top:130px}
+.ox-sec-head{display:flex;gap:18px;align-items:flex-start;margin-bottom:28px}
+.ox-sec-head h2{font-size:clamp(1.8rem,4vw,2.6rem);color:#fff}
+.ox-sec-head p{margin-top:6px;max-width:640px}
+.ox-no{font-family:var(--display);font-size:3.2rem;line-height:.9;color:transparent;-webkit-text-stroke:1.5px var(--cyan);opacity:.8}
+.ox-stage{position:relative;border-radius:26px;overflow:hidden;border:1px solid rgba(127,216,255,.1);
+  background:radial-gradient(60% 60% at 50% 50%,rgba(47,123,255,.14),transparent 70%),#04070f}
+.ox-loading{padding:80px;text-align:center;color:var(--muted)}
+
+/* shared: ALPHA core and a name tag */
+.ox-core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;pointer-events:none}
+.ox-core span{display:block;font-family:var(--display);font-size:clamp(3rem,8vw,5.4rem);line-height:1;color:#fff;letter-spacing:.06em;
+  text-shadow:0 0 24px rgba(56,225,255,.8),0 0 60px rgba(47,123,255,.5);animation:oxPulse 3.2s ease-in-out infinite}
+@keyframes oxPulse{50%{text-shadow:0 0 34px rgba(56,225,255,1),0 0 90px rgba(47,123,255,.75)}}
+.ox-tag{position:absolute;left:50%;top:50%;white-space:nowrap;padding:7px 14px;border-radius:999px;font:700 .74rem var(--body);letter-spacing:.12em;
+  text-transform:uppercase;color:#bfeaff;background:rgba(6,14,32,.82);border:1px solid rgba(56,225,255,.4);
+  box-shadow:0 0 14px rgba(56,225,255,.18),inset 0 0 10px rgba(56,225,255,.08);will-change:transform,opacity}
+
+/* 1. readable ring */
+.ox1{position:relative;height:460px}
+.ox1-floor{position:absolute;left:50%;top:58%;width:min(960px,92%);height:120px;transform:translate(-50%,-50%);border-radius:50%;
+  border:1px solid rgba(56,225,255,.25);background:radial-gradient(closest-side,rgba(56,225,255,.12),transparent);box-shadow:0 0 40px rgba(56,225,255,.12)}
+.ox1 .ox-tag{transition:box-shadow .3s}
+.ox1:hover .ox-tag{box-shadow:0 0 18px rgba(56,225,255,.35)}
+
+/* 2. atom */
+.ox2{position:relative;height:560px}
+.ox2-orbits{position:absolute;left:50%;top:50%;width:1000px;height:1000px;transform:translate(-50%,-50%);overflow:visible;pointer-events:none}
+.ox2-orbits ellipse{fill:none;stroke-width:1.5;stroke-dasharray:2 6;animation:ox2Dash 30s linear infinite}
+.ox2-orbits .o0{stroke:rgba(56,225,255,.55)}.ox2-orbits .o1{stroke:rgba(139,108,255,.55)}.ox2-orbits .o2{stroke:rgba(46,229,196,.5)}
+@keyframes ox2Dash{to{stroke-dashoffset:-400}}
+.ox2-core::before{content:"";position:absolute;left:50%;top:50%;width:190px;height:190px;transform:translate(-50%,-50%);border-radius:50%;
+  background:radial-gradient(circle,rgba(56,225,255,.35),rgba(47,123,255,.08) 55%,transparent 70%);z-index:-1;animation:oxPulse 3.2s infinite}
+.ox2-t1{border-color:rgba(139,108,255,.55);color:#ddd2ff;box-shadow:0 0 14px rgba(139,108,255,.25)}
+.ox2-t2{border-color:rgba(46,229,196,.5);color:#c9fff3;box-shadow:0 0 14px rgba(46,229,196,.2)}
+
+/* 3. globe */
+.ox3{position:relative;height:520px;cursor:grab}
+.ox3-sphere{position:absolute;left:50%;top:50%;width:min(420px,78%);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,rgba(127,216,255,.16),rgba(47,123,255,.06) 45%,transparent 70%);
+  border:1px solid rgba(127,216,255,.12);box-shadow:inset 0 0 60px rgba(47,123,255,.18)}
+.ox3-sphere::before,.ox3-sphere::after{content:"";position:absolute;inset:0;border-radius:50%;border:1px solid rgba(127,216,255,.1)}
+.ox3-sphere::before{transform:scaleX(.45)}.ox3-sphere::after{transform:scaleY(.3)}
+.ox3-tag{background:rgba(6,14,32,.7)}
+
+/* 4. radar */
+.ox4{position:relative;height:480px}
+.ox4-disc{position:absolute;left:50%;top:50%;width:min(940px,96%);aspect-ratio:2/1;transform:translate(-50%,-50%)}
+.ox4-disc i{position:absolute;left:50%;top:50%;border-radius:50%;border:1px solid rgba(56,225,255,.18);transform:translate(-50%,-50%)}
+.ox4-disc i:nth-child(1){width:100%;height:100%}.ox4-disc i:nth-child(2){width:74%;height:74%}
+.ox4-disc i:nth-child(3){width:48%;height:48%}.ox4-disc i:nth-child(4){width:100%;height:0;border-width:1px 0 0;border-radius:0}
+.ox4-disc::after{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:1px solid rgba(56,225,255,.14)}
+.ox4-disc{overflow:hidden;border-radius:50%}
+.ox4-beam{position:absolute;left:50%;top:50%;width:100%;aspect-ratio:1;border-radius:50%;
+  background:conic-gradient(from 0deg,transparent 0 250deg,rgba(56,225,255,.03) 290deg,rgba(56,225,255,.26) 358deg,rgba(127,235,255,.9) 359.6deg,transparent 360deg)}
+.ox4-tag{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;
+  border-color:rgba(56,225,255,calc(.15 + var(--g,0) * .7));box-shadow:0 0 calc(var(--g,0) * 26px) rgba(56,225,255,.6)}
+.ox4-tag b{width:7px;height:7px;border-radius:50%;background:#38e1ff;box-shadow:0 0 calc(4px + var(--g,0) * 12px) #38e1ff}
+.ox4-core span{font-size:clamp(2.6rem,6vw,4.2rem)}
+
+/* 5. halo text rings */
+.ox5{position:relative;height:540px;perspective:1100px}
+.ox5-tilt{position:absolute;left:50%;top:50%;width:min(560px,96%);aspect-ratio:1;transform:translate(-50%,-50%) rotateX(52deg)}
+.ox5-tilt svg{width:100%;height:100%;overflow:visible}
+.ox5-line{fill:none;stroke:rgba(56,225,255,.35);stroke-width:1}
+.ox5-line.dim{stroke:rgba(56,225,255,.12)}
+.ox5-dash{fill:none;stroke:#38e1ff;stroke-width:3;stroke-dasharray:40 1600;filter:drop-shadow(0 0 6px #38e1ff)}
+.ox5-txt{font:700 19px var(--body);letter-spacing:.14em;text-transform:uppercase;fill:url(#ox5-g)}
+.ox5-txt.sm{font-size:15px;fill:#bfeaff;opacity:.85}
+.ox5-spin{transform-origin:0 0}
+.ox5-spin.a{animation:ox5R 60s linear infinite}
+.ox5-spin.b{animation:ox5R 48s linear infinite reverse}
+.ox5-spin.c{animation:ox5R 6s linear infinite}
+@keyframes ox5R{to{transform:rotate(360deg)}}
+.ox5-core{top:46%}
+.ox5-core::after{content:"";position:absolute;left:50%;top:115%;width:220px;height:26px;transform:translateX(-50%);border-radius:50%;
+  background:radial-gradient(closest-side,rgba(56,225,255,.4),transparent)}
+
+/* 6. constellation */
+.ox6{position:relative;height:500px}
+.ox6-svg{position:absolute;inset:0;width:100%;height:100%}
+.ox6-link{stroke:rgba(127,216,255,.12);stroke-width:1}
+.ox6-line{stroke:rgba(56,225,255,.22);stroke-width:1;transition:stroke .25s,stroke-width .25s}
+.ox6-line.on{stroke:#38e1ff;stroke-width:2;filter:drop-shadow(0 0 6px #38e1ff)}
+.ox6-pulse{fill:#bff3ff;filter:drop-shadow(0 0 5px #38e1ff)}
+.ox6-tag{left:0;top:0;display:inline-flex;align-items:center;gap:8px;background:transparent;border-color:transparent;box-shadow:none;cursor:default;transition:color .25s}
+.ox6-tag b{width:9px;height:9px;border-radius:50%;background:#fff;box-shadow:0 0 10px #38e1ff,0 0 22px rgba(56,225,255,.6);animation:ox6Tw 2.4s ease-in-out infinite}
+.ox6-tag:nth-child(odd) b{animation-delay:-1.2s}
+@keyframes ox6Tw{50%{transform:scale(.6);opacity:.6}}
+.ox6-tag.on{color:#fff;text-shadow:0 0 12px #38e1ff}
+.ox6-core span{font-size:clamp(2.6rem,6vw,4.2rem)}
+
+@media (max-width:640px){
+  .ox-jump{position:static;flex-wrap:nowrap;overflow-x:auto}.ox-jump a{white-space:nowrap}
+  .ox-tag{font-size:.56rem;padding:5px 9px;letter-spacing:.06em}
+  .ox1,.ox2,.ox4,.ox6{height:380px}.ox3{height:420px}.ox5{height:400px}
+  .ox5-txt{font-size:22px}.ox5-txt.sm{font-size:18px}
+}
+@media (prefers-reduced-motion:reduce){.ox-core span,.ox2-orbits ellipse,.ox5-spin,.ox6-tag b{animation:none!important}}
