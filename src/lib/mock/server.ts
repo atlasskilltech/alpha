@@ -6,7 +6,7 @@
  * Set NEXT_PUBLIC_API_BASE to send requests to the real server instead (see src/lib/api.ts).
  */
 import type { EventKind, RegStatus } from "../types";
-import { checkGenders } from "../eventRules";
+import { checkGenders, cleanRules } from "../eventRules";
 import { EVENT_CATALOG, catalogEvent } from "../eventCatalog";
 
 type Row = Record<string, unknown>;
@@ -15,7 +15,7 @@ interface EventRow {
   id: number; slug: string; name: string; category: string; kind: EventKind; team_min: number; team_max: number;
   description: string; venue: string; event_date: string; capacity: number; reg_open: number; status: string;
   sort: number; group_name: string; reg_status: RegStatus; archived: number;
-  gender?: string; one_per_college?: number; rules?: string;
+  gender?: string; one_per_college?: number; rules?: string; rules_edited?: number;
 }
 interface CollegeRow {
   id: number; code: string; name: string; cl_name: string; cl_email: string; cl_phone: string;
@@ -133,7 +133,7 @@ function syncCatalog(db: DB) {
     }
     Object.assign(e, { name: c.name, category: c.group === "Indoor Sports" ? "Indoor" : "Outdoor", kind: c.kind, team_min: c.team_min,
       team_max: c.team_max, description: c.sport, capacity: c.capacity, group_name: c.group, sort: i, gender: c.gender,
-      one_per_college: c.one_per_college ? 1 : 0, rules: c.rules, archived: 0 });
+      one_per_college: c.one_per_college ? 1 : 0, rules: e.rules_edited ? e.rules : c.rules, archived: 0 });
   });
   const keep = new Set([...EVENT_CATALOG.map((c) => c.slug), "cl-meet"]);
   const gone = new Set(db.events.filter((e) => !keep.has(e.slug)).map((e) => e.id));
@@ -676,9 +676,11 @@ on("GET", "/api/admin/events", ({ db }) => eventsPublic(db, true), "admin");
 on("PUT", "/api/admin/events/:id", ({ db, body, params }) => {
   const e = db.events.find((x) => x.id === +params[0]);
   if (!e) return fail(404, "Event not found");
-  if ("description" in body && e.slug !== "cl-meet") fail(400, "Events are fixed. Only their status can be changed.");
+  if ("description" in body && e.slug !== "cl-meet") fail(400, "Only the status and rules of an event can be changed.");
   if ("description" in body) e.description = clean(body.description, 600);
   if ("status" in body) e.status = clean(body.status, 40);
+  if (body.reset_rules) { e.rules = catalogEvent(e.slug)?.rules ?? ""; e.rules_edited = 0; }
+  else if ("rules" in body) { e.rules = cleanRules(body.rules); e.rules_edited = 1; }
   return { ok: true };
 }, "admin");
 on("PUT", "/api/admin/events/:id/reg-status", ({ db, body, params }) => {

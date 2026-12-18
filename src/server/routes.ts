@@ -4,7 +4,7 @@
  */
 import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { getSetting, nowIso, one, q, run, setSetting, type Row } from "./db";
-import { checkGenders, playerGender } from "@/lib/eventRules";
+import { checkGenders, cleanRules, playerGender } from "@/lib/eventRules";
 import { EVENT_CATALOG, catalogEvent } from "@/lib/eventCatalog";
 import {
   cfg, emailLater, getChannels, later, notifyMap, parseMembers, pushRegistration, pushSheet, queueConfirmation, REG_SQL,
@@ -1162,10 +1162,17 @@ on("PUT", "/api/admin/events/:id", tab("events")(async (c) => {
   const d = await c.body();
   const ev = await one("SELECT slug FROM alpha_events WHERE id=?", [Number(c.p.id)]);
   if (!ev) return json({ error: "Event not found" }, 404);
-  if ("description" in d && ev.slug !== "cl-meet") return json({ error: "Events are fixed. Only their status can be changed." }, 400);
+  if ("description" in d && ev.slug !== "cl-meet") return json({ error: "Only the status and rules of an event can be changed." }, 400);
   if ("description" in d) await run("UPDATE alpha_events SET description=? WHERE id=?", [clean(d.description, 600), Number(c.p.id)]);
   // match status on the Scoring tab (upcoming / live / completed)
   if ("status" in d) await run("UPDATE alpha_events SET status=? WHERE id=?", [clean(d.status, 40), Number(c.p.id)]);
+  // rules: the brochure's text is the default; the admin may edit it, or reset it to the default
+  if (truthy(d.reset_rules)) {
+    const def = catalogEvent(ev.slug)?.rules ?? "";
+    await run("UPDATE alpha_events SET rules=?, rules_edited=0 WHERE id=?", [def, Number(c.p.id)]);
+  } else if ("rules" in d) {
+    await run("UPDATE alpha_events SET rules=?, rules_edited=1 WHERE id=?", [cleanRules(d.rules), Number(c.p.id)]);
+  }
   return json({ ok: true });
 }));
 

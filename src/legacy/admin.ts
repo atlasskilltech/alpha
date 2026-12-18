@@ -613,14 +613,38 @@ export function initAdmin(scope: Scope) {
         ${e.slug === "cl-meet" ? `<details style="grid-column:1/-1;margin-top:6px"><summary class="muted" style="cursor:pointer;font-size:.9rem">Description</summary>
           <textarea data-desc="${e.id}" rows="3" style="width:100%;margin:8px 0">${esc(e.description || "")}</textarea>
           <button class="btn btn-ghost btn-sm" data-descsave="${e.id}">Save description</button></details>`
-        : e.rules ? `<details style="grid-column:1/-1;margin-top:2px"><summary class="muted" style="cursor:pointer;font-size:.86rem">Rules</summary>
-          <div class="rules-body" style="margin-top:8px">${rulesHtml(e.rules)}</div></details>` : ""}
+        : `<details class="ev-rules" style="grid-column:1/-1;margin-top:2px"><summary class="muted" style="cursor:pointer;font-size:.86rem">Rules${e.rules_edited ? ' <span class="pill" style="font-size:.66rem;padding:2px 8px">Edited</span>' : ""}</summary>
+          <div class="rules-body" style="margin-top:8px" data-rules-preview="${e.id}">${rulesHtml(e.rules || "") || '<p class="muted">No rules.</p>'}</div>
+          <label class="muted" style="display:block;font-size:.8rem;margin:14px 0 6px">Edit rules: one per line. Start a line with <b>-</b> for a bullet; end a line with <b>:</b> for a heading.</label>
+          <textarea data-rules-text="${e.id}" rows="10" maxlength="8000" style="width:100%">${esc(e.rules || "")}</textarea>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
+            <button class="btn btn-primary btn-sm" type="button" data-rules-save="${e.id}">Save rules</button>
+            ${e.rules_edited ? `<button class="btn btn-ghost btn-sm" type="button" data-rules-reset="${e.id}">Reset to default</button>` : ""}
+          </div></details>`}
       </div>`).join("");
   }
   scope.on($("#eventsAdmin"), "change", async (e: Event) => {
     const r = (e.target as Element).closest<HTMLSelectElement>("[data-regstatus]"); if (!r) return;
     try { await api(`/api/admin/events/${r.dataset.regstatus}/reg-status`, { method: "PUT", body: { status: r.value } }); toast("Status updated"); loadEventsAdmin(); loadEvents(); }
     catch (err: any) { toast(err.message, "err"); }
+  });
+  // rules: edit, preview as you type, save, or go back to the brochure's text
+  scope.on($("#eventsAdmin"), "input", (e: Event) => {
+    const ta = (e.target as Element).closest<HTMLTextAreaElement>("[data-rules-text]"); if (!ta) return;
+    const pv = document.querySelector<HTMLElement>(`[data-rules-preview="${ta.dataset.rulesText}"]`);
+    if (pv) pv.innerHTML = rulesHtml(ta.value) || '<p class="muted">No rules.</p>';
+  });
+  scope.on($("#eventsAdmin"), "click", async (e: Event) => {
+    const el = e.target as Element;
+    const sv = el.closest<HTMLButtonElement>("[data-rules-save]"), rs = el.closest<HTMLButtonElement>("[data-rules-reset]");
+    if (!sv && !rs) return;
+    const id = (sv || rs)!.dataset.rulesSave || (sv || rs)!.dataset.rulesReset;
+    if (rs && !confirm("Put back the default rules from the brochure? Your edits to this event's rules are lost.")) return;
+    const body = sv ? { rules: document.querySelector<HTMLTextAreaElement>(`[data-rules-text="${id}"]`)!.value } : { reset_rules: 1 };
+    (sv || rs)!.disabled = true;
+    try { await api(`/api/admin/events/${id}`, { method: "PUT", body }); toast(sv ? "Rules saved" : "Default rules restored"); await loadEventsAdmin(); loadEvents();
+      document.querySelector<HTMLDetailsElement>(`[data-rules-text="${id}"]`)?.closest("details")?.setAttribute("open", ""); }
+    catch (err: any) { toast(err.message, "err"); (sv || rs)!.disabled = false; }
   });
   async function setWindow(open: boolean) {
     await api("/api/admin/registration-window", { body: { open } });

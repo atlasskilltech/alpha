@@ -213,7 +213,7 @@ export function AdminPage() {
             </div>
             <div className="card panel">
               <h3 style={h3}>Events</h3>
-              <p className="muted" style={mutedP}>The events, their team sizes, who can play, entry limits and rules are fixed from the brochure. Here you only choose each event&apos;s status. <b>Hidden</b> takes it off the website.</p>
+              <p className="muted" style={mutedP}>The events, their team sizes, who can play and entry limits are fixed from the brochure. Here you choose each event&apos;s status (<b>Hidden</b> takes it off the website) and can edit its rules. The brochure&apos;s rules are the default: <b>Reset to default</b> puts them back.</p>
               <div id="eventsAdmin" style={{ marginTop: 12 }}></div>
             </div>
           </section>
