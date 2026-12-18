@@ -1,9 +1,10 @@
 /**
- * Port of static/shelf.js: events as a 3D bookshelf with three shelves (All Events, Indoor, Outdoor).
- * Spines rise into place in 3D, float, follow the pointer, and pull forward when chosen.
+ * "Pick your arena": a 3D carousel of three arenas (All Events, Indoor, Outdoor; design 02 on /arena-designs).
+ * The front card opens that arena's event cards straight away; a side card turns to the front.
  */
 import { esc, rulesButton, showRules, statusPill, tagsHtml, Scope } from "./common";
 import { sportOf, eventPhoto, eventScene } from "./eventArt";
+import { media } from "@/lib/media";
 
 export interface ShelfEvent {
   slug: string; name: string; group_name: string; kind: string; team_min: number; team_max: number;
@@ -11,43 +12,18 @@ export interface ShelfEvent {
   gender?: string; one_per_college?: number; capacity?: number; rules?: string | null;
 }
 
-function indoorArt() {
-  return `<svg viewBox="0 0 200 200" aria-hidden="true">
-      <g fill="none" stroke="#eaf4ff" stroke-width="5" stroke-linecap="round">
-        <ellipse cx="82" cy="88" rx="44" ry="52"/><line x1="82" y1="140" x2="82" y2="176"/><line x1="66" y1="176" x2="98" y2="176"/></g>
-      <circle cx="150" cy="142" r="20" fill="none" stroke="#38e1ff" stroke-width="4"/>
-      <path d="M140 142 h20 M150 132 v20" stroke="#38e1ff" stroke-width="2"/>
-      <path d="M20 40 q30 -20 60 0 M22 60 q28 -18 56 0" fill="none" stroke="rgba(127,216,255,.6)" stroke-width="2"/></svg>`;
-}
-function outdoorArt() {
-  return `<svg viewBox="0 0 200 200" aria-hidden="true">
-      <circle cx="100" cy="92" r="52" fill="none" stroke="#eaf4ff" stroke-width="5"/>
-      <polygon points="100,62 117,75 111,96 89,96 83,75" fill="none" stroke="#38e1ff" stroke-width="3"/>
-      <path d="M100 62 V40 M117 75 L140 66 M111 96 L128 116 M89 96 L72 116 M83 75 L60 66" stroke="#7fd8ff" stroke-width="2.5" fill="none"/>
-      <path d="M30 186 L60 150 H140 L170 186 Z" fill="rgba(47,123,255,.25)" stroke="#2f7bff" stroke-width="3"/></svg>`;
-}
-function allArt() {
-  return `<svg viewBox="0 0 200 200" aria-hidden="true">
-      <circle cx="100" cy="100" r="58" fill="none" stroke="#eaf4ff" stroke-width="4" stroke-dasharray="6 8"/>
-      <circle cx="78" cy="96" r="30" fill="none" stroke="#38e1ff" stroke-width="4"/>
-      <circle cx="132" cy="118" r="20" fill="none" stroke="#2f7bff" stroke-width="4"/>
-      <path d="M70 96 h16 M78 88 v16" stroke="#7fd8ff" stroke-width="2.5"/></svg>`;
-}
-
 const SHELVES = [
-  { key: "__all__", label: "ALL EVENTS", art: allArt },
-  { key: "Indoor Sports", label: "INDOOR", art: indoorArt },
-  { key: "Outdoor Sports", label: "OUTDOOR", art: outdoorArt },
+  { key: "__all__", label: "ALL EVENTS", title: "All Events", tag: "Every arena, one pass", photo: "f1-simulator" },
+  { key: "Indoor Sports", label: "INDOOR", title: "Indoor", tag: "Consoles, sims & tables", photo: "valorant" },
+  { key: "Outdoor Sports", label: "OUTDOOR", title: "Outdoor", tag: "Turf, courts & nets", photo: "football" },
 ];
 
-type View = "shelf" | "book" | "list";
+type View = "shelf" | "book" | "list"; // "book" (the old cover card) only in old history entries
 type ShelfState = { alphaShelf?: { v: View; g: string } } & Record<string, unknown>;
 
 /** Sets up the shelf and returns the function home.ts calls with the event list (window.renderShelf in the original). */
 export function initShelf(scope: Scope) {
   let EVENTS: ShelfEvent[] = [], view: View = "shelf", group = "__all__";
-  let alive = true;
-  scope.add(() => { alive = false; });
   const box = () => document.getElementById("eventsBox");
   const listFor = (g: string) => EVENTS.filter((e) => e.slug !== "cl-meet" && (g === "__all__" || e.group_name === g));
   const shelfOf = (g: string) => SHELVES.find((s) => s.key === g) || SHELVES[0];
@@ -62,8 +38,12 @@ export function initShelf(scope: Scope) {
   }
   scope.on(window, "popstate", (e: PopStateEvent) => {
     const st = e.state && (e.state as ShelfState).alphaShelf;
-    if (!st || !box()) return; // leaving the events section: the browser handles it
-    view = st.v; group = st.g || group; render();
+    if (!box()) return;
+    // an entry without the shelf key is the page as first opened (e.g. /#events, where Next.js rewrites the
+    // state after the shelf set it): that is the carousel
+    const v: View = st ? st.v : "shelf";
+    if (v === view && (!st || st.g === group)) return;
+    view = v; group = (st && st.g) || group; render();
   });
 
   function tape(e: ShelfEvent, i: number) {
@@ -79,59 +59,55 @@ export function initShelf(scope: Scope) {
     </article>`;
   }
 
-  // smooth pointer tilt: one transform per animation frame, eased, stops when settled
-  function tilt(stage: HTMLElement | null, el: HTMLElement | null, maxX: number, maxY: number) {
-    if (!stage || !el) return;
-    let tx = 0, ty = 0, cx = 0, cy = 0, run = false;
-    const step = () => {
-      if (!alive) return;
-      cx += (tx - cx) * 0.12; cy += (ty - cy) * 0.12;
-      el.style.transform = `rotateX(${cy.toFixed(2)}deg) rotateY(${cx.toFixed(2)}deg)`;
-      if (Math.abs(tx - cx) > 0.02 || Math.abs(ty - cy) > 0.02) requestAnimationFrame(step); else run = false;
-    };
-    const kick = () => { if (!run) { run = true; requestAnimationFrame(step); } };
-    stage.addEventListener("pointermove", (e) => {
-      const r = stage.getBoundingClientRect();
-      tx = ((e.clientX - r.left) / r.width - 0.5) * maxX;
-      ty = -((e.clientY - r.top) / r.height - 0.5) * maxY;
-      kick();
-    }, { passive: true });
-    stage.addEventListener("pointerleave", () => { tx = 0; ty = 0; kick(); });
+  // carousel: which arena is in front, and the auto-turn (stops once the visitor touches it)
+  let front = 0, autoTurn = 0;
+  const stopTurn = () => { if (autoTurn) { clearInterval(autoTurn); autoTurn = 0; } };
+  scope.add(stopTurn);
+  function placeCards() {
+    const n = SHELVES.length;
+    document.querySelectorAll<HTMLElement>("#arenaRing .ar-card").forEach((c, i) => {
+      let off = (((i - front) % n) + n) % n; if (off > n / 2) off -= n; // -1 left, 0 front, 1 right
+      c.style.setProperty("--off", String(off)); c.style.zIndex = String(10 - Math.abs(off));
+      c.classList.toggle("on", off === 0); c.dataset.off = String(off);
+      c.setAttribute("aria-label", off === 0 ? `Open ${SHELVES[i].title}: ${listFor(SHELVES[i].key).length} events` : `Show ${SHELVES[i].title}`);
+    });
+    document.querySelectorAll<HTMLElement>("#arenaRing .ar-dots i").forEach((d, i) => d.classList.toggle("on", i === front));
   }
+  const turn = (d: number) => { front = (front + d + SHELVES.length) % SHELVES.length; placeCards(); };
 
   function renderShelf() {
-    const spines = SHELVES.map((s, i) => `
-      <div class="spine-wrap" style="--i:${i}">
-        <div class="spine-body">
-          <button class="spine" type="button" data-open-group="${s.key}">
-            <span class="spine-title">${s.label}</span>
-            <span class="spine-sub">${listFor(s.key).length} events</span>
-          </button>
+    stopTurn();
+    const photo = (f: string) => `<img class="ar-img" src="${media(`events/${f}.webp`)}" alt="" loading="lazy" decoding="async"
+      onerror="this.onerror=null;this.src='/static/media/events/${f}.webp'">`;
+    box()!.innerHTML = `<div class="arena-ring" id="arenaRing">
+        <div class="ar-floor" aria-hidden="true"></div>
+        <div class="ar-stage">${SHELVES.map((s) => `
+          <button class="ar-card" type="button" data-arena="${s.key}">
+            ${photo(s.photo)}<span class="ar-shade" aria-hidden="true"></span>
+            <span class="ar-count">${String(listFor(s.key).length).padStart(2, "0")}<small>events</small></span>
+            <span class="ar-title">${s.title}</span>
+            <span class="ar-tag">${s.tag}</span>
+            <span class="ar-go" aria-hidden="true">Explore <i>→</i></span>
+          </button>`).join("")}
         </div>
-      </div>`).join("");
-    box()!.innerHTML = `<div class="shelf-stage" id="shelfStage">
-        <div class="shelf-row" id="shelfRow">${spines}</div>
-        <div class="shelf-plank"></div>
-      </div>
-      `;
-    tilt(document.getElementById("shelfStage"), document.getElementById("shelfRow"), 14, 10);
-  }
-
-  function renderBook() {
-    const s = shelfOf(group);
-    box()!.innerHTML = `<div class="book-stage" id="bookStage">
-      <div class="book" id="book">
-        <div class="cover">
-          <div class="cover-art">${s.art()}</div>
-          <div class="cover-title">${s.label}</div>
-          <div class="cover-meta">${listFor(group).length} events</div>
-          <button class="btn btn-primary take-field" type="button" data-open-list><span>Take the field</span></button>
+        <div class="ar-ctrl">
+          <button type="button" class="btn btn-ghost btn-sm" data-turn="-1" aria-label="Previous arena">←</button>
+          <span class="ar-dots" aria-hidden="true">${SHELVES.map(() => "<i></i>").join("")}</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-turn="1" aria-label="Next arena">→</button>
         </div>
-        <div class="pages"></div>
-      </div>
-    </div>
-    <button class="btn btn-ghost btn-sm back" type="button" data-back>← Back to shelves</button>`;
-    tilt(document.getElementById("bookStage"), document.getElementById("book"), 16, 12);
+      </div>`;
+    placeCards();
+    const ring = document.getElementById("arenaRing")!;
+    ring.addEventListener("pointerenter", stopTurn);
+    ring.addEventListener("focusin", stopTurn);
+    // phones: swipe left / right turns the carousel
+    let x0 = 0, y0 = 0;
+    ring.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; stopTurn(); }, { passive: true });
+    ring.addEventListener("touchend", (e) => {
+      const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) turn(dx < 0 ? 1 : -1);
+    }, { passive: true });
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) autoTurn = window.setInterval(() => turn(1), 3200);
   }
 
   function renderList() {
@@ -152,34 +128,31 @@ export function initShelf(scope: Scope) {
   function render() {
     const bx = box();
     if (!bx) return;
-    if (view === "shelf") renderShelf(); else if (view === "book") renderBook(); else renderList();
+    if (view === "shelf") renderShelf(); else renderList(); // an old "book" history entry shows the list
     bx.classList.remove("fade"); void bx.offsetWidth; bx.classList.add("fade");
+    if (view === "shelf") stopTurn(); // coming back: keep the arena that was picked in front, no auto-turn
     window.scrollTo({ top: bx.getBoundingClientRect().top + scrollY - 120, behavior: "smooth" });
   }
 
   const b = box();
   if (b) scope.on(b, "click", (e: MouseEvent) => {
     const t = e.target as Element;
-    const pick = t.closest<HTMLElement>("[data-open-group]");
-    const take = t.closest("[data-open-list]");
     const back = t.closest("[data-back]");
     const rules = t.closest<HTMLElement>("[data-rules]");
     if (rules) { const ev = EVENTS.find((x) => x.slug === rules.dataset.rules); if (ev) showRules(ev); return; }
-    if (pick) {
-      group = pick.dataset.openGroup!;
-      const wrap = pick.closest(".spine-wrap"), row = document.getElementById("shelfRow");
-      if (row) row.classList.add("picking");
-      if (wrap) wrap.classList.add("pulled");
-      scope.timeout(() => commit("book", "push"), 260);
-    }
-    if (take) {
-      const book = document.getElementById("book");
-      if (book) book.classList.add("open");
-      scope.timeout(() => commit("list", "push"), 200);
+    const arena = t.closest<HTMLElement>("[data-arena]"), turnBtn = t.closest<HTMLElement>("[data-turn]");
+    if (turnBtn) { stopTurn(); turn(Number(turnBtn.dataset.turn)); return; }
+    if (arena) {
+      stopTurn();
+      const off = Number(arena.dataset.off || 0);
+      if (off !== 0) { turn(off); return; }
+      group = arena.dataset.arena!;
+      commit("list", "push"); // straight to the event cards
+      return;
     }
     if (back) {
       if (hs().alphaShelf) history.back(); // popstate draws the previous view
-      else commit(view === "list" ? "book" : "shelf", "none");
+      else commit("shelf", "none");
     }
   });
 
