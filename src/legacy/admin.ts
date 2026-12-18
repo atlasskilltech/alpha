@@ -7,6 +7,7 @@
 import jsQR from "jsqr";
 import { api as apiWrap, mediaUrl, PREVIEW_MODE } from "@/lib/api";
 import { TILE_SIZES } from "@/lib/gallery";
+import { eventCards } from "@/lib/eventFamilies";
 import { exportTable, type Cell } from "@/lib/exportTable";
 import { api, esc, eventTags, kindLabel, rulesHtml, Scope, toast } from "./common";
 
@@ -670,10 +671,21 @@ export function initAdmin(scope: Scope) {
   // may edit its name, sport name, category, type, team min / max, entry cap and rules, or reset them to the default.
   const typeOf = (e: any) => (e.kind === "individual" ? "individual" : e.team_min === 2 && e.team_max === 2 ? "doubles" : "team");
   const opt = (v: string, l: string, cur: string) => `<option value="${v}" ${v === cur ? "selected" : ""}>${l}</option>`;
+  const editedPill = '<span class="pill" style="font-size:.66rem;padding:2px 8px">Edited</span>';
   function editForm(e: any) {
+    return `<details class="ev-edit" style="grid-column:1/-1;margin-top:2px"><summary class="muted" style="cursor:pointer;font-size:.86rem">Edit event &amp; rules${e.details_edited || e.rules_edited ? ` ${editedPill}` : ""}</summary>
+      ${settingsForm(e)}</details>`;
+  }
+  /** An event with categories (Spin and Smash…): one block, each category with its own settings (type, team size, cap, rules). */
+  function familyEditForm(cats: { ev: any; label: string }[]) {
+    const edited = cats.some((c) => c.ev.details_edited || c.ev.rules_edited);
+    return `<details class="ev-edit" style="grid-column:1/-1;margin-top:2px"><summary class="muted" style="cursor:pointer;font-size:.86rem">Edit categories &amp; rules${edited ? ` ${editedPill}` : ""}</summary>
+      ${cats.map(({ ev, label }) => `<div class="ev-cat-block"><div class="ev-cat-head">${esc(label)} <span class="muted">· ${esc(kindLabel(ev))} · ${ev.registered} registered</span></div>${settingsForm(ev)}</div>`).join("")}
+      </details>`;
+  }
+  function settingsForm(e: any) {
     const edited = e.details_edited || e.rules_edited, cat = e.group_name === "Indoor Sports" ? "Indoor" : "Outdoor", type = typeOf(e);
-    return `<details class="ev-edit" style="grid-column:1/-1;margin-top:2px"><summary class="muted" style="cursor:pointer;font-size:.86rem">Edit event &amp; rules${edited ? ' <span class="pill" style="font-size:.66rem;padding:2px 8px">Edited</span>' : ""}</summary>
-      <form class="ev-settings" data-evedit="${e.id}" novalidate>
+    return `<form class="ev-settings" data-evedit="${e.id}" novalidate>
         <div class="field wide"><label>Event Name</label><input name="name" maxlength="80" required value="${esc(e.name)}"></div>
         <div class="field wide"><label>Sports Name</label><input name="sport" maxlength="120" value="${esc(e.description || "")}"></div>
         <div class="field"><label>Category</label><select name="category">${opt("Indoor", "Indoor", cat)}${opt("Outdoor", "Outdoor", cat)}</select></div>
@@ -689,7 +701,7 @@ export function initAdmin(scope: Scope) {
           ${edited ? `<button class="btn btn-ghost btn-sm" type="button" data-evreset="${e.id}">Reset to default</button>` : ""}
           ${e.registered ? `<span class="muted" style="font-size:.8rem">${e.registered} already registered: team size changes apply to new registrations and edits.</span>` : ""}
         </div>
-      </form></details>`;
+      </form>`;
   }
   /** Team min / max only for a team. */
   function syncKind(form: HTMLElement) {
@@ -699,17 +711,33 @@ export function initAdmin(scope: Scope) {
   async function loadEventsAdmin(reopen?: string) {
     EVENTS = await api("/api/admin/events");
     if (!alive) return;
-    $("#eventsAdmin").innerHTML = EVENTS.map((e) => `
+    const statusSelect = (ids: number[], cur: string, name: string) => `<select data-regstatus="${ids.join(",")}" aria-label="Status of ${esc(name)}" style="padding:9px">
+      ${cur ? "" : '<option value="" selected disabled>Mixed</option>'}${STATUS_OPTS.map(([v, l]) => `<option value="${v}" ${cur === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+    // one row per event; an event with categories has one status for all of them
+    $("#eventsAdmin").innerHTML = eventCards(EVENTS).map((c) => {
+      if (c.cats.length > 1) {
+        const evs = c.cats.map((x) => x.ev), sts = new Set(evs.map((x) => x.reg_status));
+        const st = sts.size === 1 ? evs[0].reg_status : "";
+        return `<div class="ev-admin ev-fixed${st === "hidden" ? " is-hidden" : ""}">
+        <div><b>${esc(c.name)}</b>
+          <div class="muted" style="font-size:.8rem">${esc(c.sport)}</div>
+          <div class="muted" style="font-size:.78rem">${esc(evs[0].group_name || "")} · ${c.cats.map((x) => esc(x.label)).join(" · ")} · ${evs.reduce((n, x) => n + Number(x.registered || 0), 0)} registered</div></div>
+        <div>${statusSelect(evs.map((x) => x.id), st, c.name)}</div>
+        ${familyEditForm(c.cats)}
+      </div>`;
+      }
+      const e = c.cats[0].ev;
+      return `
       <div class="ev-admin ev-fixed${e.reg_status === "hidden" ? " is-hidden" : ""}">
         <div><b>${esc(e.name)}</b>
           <div class="muted" style="font-size:.8rem">${e.slug === "cl-meet" ? "CL Meet · CL + ACL of each college" : `${esc(e.description || "")}`}</div>
           <div class="muted" style="font-size:.78rem">${esc(e.group_name || "")} · ${esc(kindLabel(e))}${eventTags(e).map((t) => ` · ${esc(t)}`).join("")} · ${e.registered} registered</div></div>
-        <div><select data-regstatus="${e.id}" aria-label="Status of ${esc(e.name)}" style="padding:9px">
-          ${STATUS_OPTS.map(([v, l]) => `<option value="${v}" ${e.reg_status === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+        <div>${statusSelect([e.id], e.reg_status, e.name)}</div>
         ${e.slug === "cl-meet" ? `<details style="grid-column:1/-1;margin-top:6px"><summary class="muted" style="cursor:pointer;font-size:.9rem">Description</summary>
           <textarea data-desc="${e.id}" rows="3" style="width:100%;margin:8px 0">${esc(e.description || "")}</textarea>
           <button class="btn btn-ghost btn-sm" data-descsave="${e.id}">Save description</button></details>` : editForm(e)}
-      </div>`).join("");
+      </div>`;
+    }).join("");
     document.querySelectorAll<HTMLFormElement>("#eventsAdmin [data-evedit]").forEach(syncKind);
     if (reopen) document.querySelector(`[data-evedit="${reopen}"]`)?.closest("details")?.setAttribute("open", "");
   }
@@ -717,8 +745,12 @@ export function initAdmin(scope: Scope) {
     const k = (e.target as Element).closest<HTMLSelectElement>("[data-kindsel]");
     if (k) { syncKind(k.form!); return; }
     const r = (e.target as Element).closest<HTMLSelectElement>("[data-regstatus]"); if (!r) return;
-    try { await api(`/api/admin/events/${r.dataset.regstatus}/reg-status`, { method: "PUT", body: { status: r.value } }); toast("Status updated"); loadEventsAdmin(); loadEvents(); }
-    catch (err: any) { toast(err.message, "err"); }
+    const ids = r.dataset.regstatus!.split(",");
+    try {
+      for (const id of ids) await api(`/api/admin/events/${id}/reg-status`, { method: "PUT", body: { status: r.value } });
+      toast(ids.length > 1 ? `Status updated for all ${ids.length} categories` : "Status updated");
+    } catch (err: any) { toast(err.message, "err"); }
+    loadEventsAdmin(); loadEvents();
   });
   scope.on($("#eventsAdmin"), "input", (e: Event) => {
     const ta = (e.target as Element).closest<HTMLTextAreaElement>("[data-rules-text]"); if (!ta) return;
