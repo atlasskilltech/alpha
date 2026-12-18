@@ -7,6 +7,12 @@ import { initAdmin } from "../admin";
 import { initCommon } from "../common";
 import { useLegacy } from "../useLegacy";
 
+/** CSV + Excel download buttons; admin.ts handles the clicks. */
+const Exp = ({ k, label }: { k: string; label: string }) => (
+  <div className="exp-bar"><span className="muted">{label}</span><span className="exp-btns">
+    <button type="button" className="btn btn-ghost btn-sm" data-export={k} data-kind="csv">⬇ CSV</button>
+    <button type="button" className="btn btn-ghost btn-sm" data-export={k} data-kind="xlsx">⬇ Excel</button></span></div>
+);
 const h3 = { fontSize: "1.6rem", color: "#fff" } as const;
 const mutedP = { fontSize: ".9rem", margin: "6px 0 16px" } as const;
 
@@ -67,6 +73,7 @@ export function AdminPage() {
 
           <section className="tab" id="tab-dash" style={{ padding: 0 }}>
             <div className="stats" id="stats"></div>
+            <Exp k="dash" label="Events overview" />
             <div className="card tbl-wrap" style={{ padding: 18 }}><table className="data" style={{ minWidth: 720 }}><thead><tr><th>Event</th><th>Capacity tracker</th><th>Registrations</th><th>Checked in</th><th>Status</th><th>Registration</th></tr></thead><tbody id="evStats"></tbody></table></div>
           </section>
 
@@ -98,6 +105,7 @@ export function AdminPage() {
               <input id="sq" placeholder="Filter by name or ref" style={{ maxWidth: 260 }} />
               <span className="muted" style={{ fontSize: ".85rem" }}>Enter points, then Enter or Save. Leaderboard updates instantly.</span>
             </div>
+            <Exp k="score" label="Scores of the selected event" />
             <div className="card tbl-wrap" style={{ padding: 0 }}><table className="data"><thead><tr><th>#</th><th>Ref</th><th>Participant / Team</th><th>College</th><th>Points</th><th></th></tr></thead><tbody id="scoreRows"></tbody></table></div>
           </section>
 
@@ -160,6 +168,7 @@ export function AdminPage() {
                 </form>
                 <div id="pinBox" style={{ marginTop: 16 }}></div>
               </div>
+              <Exp k="colleges" label="Colleges, CL & ACL" />
               <div className="card tbl-wrap" style={{ padding: 0 }}><table className="data" style={{ minWidth: 820 }}><thead><tr>
                 <th>College</th><th>Regs</th><th>Active</th><th>Actions</th></tr></thead>
                 <tbody id="collegeRows"></tbody></table></div>
@@ -268,6 +277,7 @@ export function AdminPage() {
               <h3 style={h3}>College records</h3>
               <p className="muted" style={{ fontSize: ".9rem", margin: "6px 0 10px" }}>Each college with every event it has registered for, every team and every participant (including team members), and its totals.</p>
               <div id="recordsTotals" className="stats adm-stats3" style={{ margin: 0 }}></div>
+              <Exp k="records" label="Every participant of every college" />
             </div>
             <div id="recordsBox"></div>
           </section>

@@ -76,7 +76,10 @@ export default function RepPage() {
           </div>
 
           <div id="tab-list" hidden>
-            <div className="toolbar"><input id="listQ" placeholder="Search name, ref, email, event…" style={{ flex: 1 }} /></div>
+            <div className="toolbar"><input id="listQ" placeholder="Search name, ref, email, event…" style={{ flex: 1 }} />
+              <span className="exp-btns">
+                <button type="button" className="btn btn-ghost btn-sm" data-export="rep" data-kind="csv">⬇ CSV</button>
+                <button type="button" className="btn btn-ghost btn-sm" data-export="rep" data-kind="xlsx">⬇ Excel</button></span></div>
             <div className="card tbl-wrap" style={{ padding: 0 }}><table className="data" style={{ minWidth: 680 }}><thead><tr>
               <th>Ref</th><th>Event</th><th>Name</th><th>Email</th><th>Team</th><th>Confirmation</th><th></th></tr></thead>
               <tbody id="listRows"></tbody></table></div>

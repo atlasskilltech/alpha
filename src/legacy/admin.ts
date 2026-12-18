@@ -7,6 +7,7 @@
 import jsQR from "jsqr";
 import { api as apiWrap, mediaUrl, PREVIEW_MODE } from "@/lib/api";
 import { TILE_SIZES } from "@/lib/gallery";
+import { exportTable, type Cell } from "@/lib/exportTable";
 import { api, esc, eventTags, kindLabel, rulesHtml, Scope, toast } from "./common";
 
 const APPS_SCRIPT = `// ALPHA registrations -> Google Sheet (paste into Extensions > Apps Script)
@@ -264,6 +265,42 @@ export function initAdmin(scope: Scope) {
     $("#rCollege").innerHTML = `<option value="">All colleges</option>` + COLLEGES.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
   }
 
+  // ---------- CSV / Excel downloads of the Dashboard, Scoring, Colleges and College Records tables
+  let DASH_EVENTS: any[] = [], SCORE_ROWS: any[] = [], RECORDS: any[] = [];
+  const REG_TEXT: Record<string, string> = { open: "Open", coming_soon: "Coming Soon", closed: "Closed", hidden: "Hidden" };
+  function exportData(key: string): [string, string[], Cell[][]] | null {
+    if (key === "dash") return ["alpha-events-overview",
+      ["Event", "Sport", "Capacity", "Registrations", "Places left", "Checked in", "Status", "Registration"],
+      DASH_EVENTS.map((e) => { const cap = Number(e.capacity) || 0, n = Number(e.registered) || 0;
+        return [e.name, e.slug === "cl-meet" ? "" : e.description || "", cap || "No limit", n, cap ? Math.max(0, cap - n) : "", Number(e.checked_in) || 0,
+          e.status, REG_TEXT[e.reg_status] || (e.reg_open ? "Open" : "Closed")]; })];
+    if (key === "score") {
+      const ev = EVENTS.find((e) => e.id == $<HTMLSelectElement>("#sEvent").value);
+      return [`alpha-scores-${ev?.slug || "event"}`, ["Rank", "Ref", "Team / entry", "Name", "College", "Points"],
+        SCORE_ROWS.map((r) => [r.rank, r.ref, r.team_name || r.name, r.name, r.college, r.points ?? ""])];
+    }
+    if (key === "colleges") return ["alpha-colleges",
+      ["College", "CL name", "CL email", "CL phone", "ACL name", "ACL email", "ACL phone", "Registrations", "Active", "PIN"],
+      COLLEGES.map((c) => [c.name, c.cl_name, c.cl_email, c.cl_phone, c.acl_name, c.acl_email, c.acl_phone, Number(c.registrations) || 0,
+        c.active ? "Yes" : "No", c.pin || (c.pin_set ? "Set" : "")])];
+    if (key === "records") {
+      const rows: Cell[][] = [];
+      for (const c of RECORDS) for (const ev of c.events) for (const en of ev.entries) for (const p of en.people) {
+        rows.push([c.name, ev.event, ev.group || "", en.ref, en.team_name || en.captain, p.name, p.role || "", p.email || "", p.phone || "",
+          en.count, en.checked_in ? "Yes" : "No"]);
+      }
+      return ["alpha-college-records", ["College", "Event", "Group", "Ref", "Team / entry", "Participant", "Role", "Email", "Phone", "People in entry", "Checked in"], rows];
+    }
+    return null;
+  }
+  scope.on(document, "click", (e: Event) => {
+    const b = (e.target as Element).closest<HTMLElement>("[data-export]"); if (!b) return;
+    const d = exportData(b.dataset.export!);
+    if (!d) return;
+    if (!d[2].length) { toast("Nothing to download yet", "err"); return; }
+    exportTable(b.dataset.kind!, ...d);
+  });
+
   // ---------- dashboard
   /** Capacity tracker: how many of the event cap are filled (entries; a team counts as one). */
   function capTracker(e: any) {
@@ -279,6 +316,7 @@ export function initAdmin(scope: Scope) {
   async function loadDash() {
     const s = await api("/api/admin/stats");
     if (!alive) return;
+    DASH_EVENTS = s.events;
     $("#stats").innerHTML = ([["Registrations", s.total_registrations], ["Unique people", s.unique_people],
       ["Checked in", s.checked_in], ["Colleges", s.colleges]] as [string, number][])
       .map(([l, v]) => `<div class="card stat"><b>${v}</b><span>${l}</span></div>`).join("");
@@ -346,8 +384,10 @@ export function initAdmin(scope: Scope) {
     const rows = SCORE_REGS.filter((r) => !q || (r.ref + r.name + r.team_name).toLowerCase().includes(q))
       .sort((a, b) => (b.points ?? -1e9) - (a.points ?? -1e9) || a.name.localeCompare(b.name));
     let rank = 0, last: unknown = null, i = 0;
+    SCORE_ROWS = [];
     $("#scoreRows").innerHTML = rows.map((r) => {
       i++; if (r.points !== last) { rank = i; last = r.points; }
+      SCORE_ROWS.push({ ...r, rank: r.points == null ? "" : rank });
       return `<tr><td>${r.points == null ? "—" : rank}</td><td class="ref" style="font-size:.78rem">${esc(r.ref)}</td>
         <td><b>${esc(r.team_name || r.name)}</b><div class="muted" style="font-size:.8rem">${esc(r.name)}</div></td>
         <td class="muted">${esc(r.college)}</td>
@@ -383,6 +423,7 @@ export function initAdmin(scope: Scope) {
   async function loadScan() {
     const s = await api("/api/admin/stats");
     if (!alive) return;
+    DASH_EVENTS = s.events;
     $("#ciTotal").textContent = s.checked_in;
     $("#ciRate").textContent = s.total_registrations ? Math.round(100 * s.checked_in / s.total_registrations) + "%" : "0%";
     const regs: any[] = await api("/api/admin/registrations");
@@ -709,6 +750,7 @@ export function initAdmin(scope: Scope) {
   async function loadSheet() {
     const s = await api("/api/admin/stats");
     if (!alive) return;
+    DASH_EVENTS = s.events;
     $<HTMLInputElement>("#sheetUrl").value = s.sheet_webhook || "";
     $("#sheetStatus").textContent = "Last sync: " + s.sheet_last_status;
   }
@@ -1087,6 +1129,7 @@ export function initAdmin(scope: Scope) {
   async function loadRecords() {
     const cols: any[] = await api("/api/admin/college-records");
     if (!alive) return;
+    RECORDS = cols;
     const totalParticipants = cols.reduce((n, c) => n + c.participants_total, 0);
     const totalTeams = cols.reduce((n, c) => n + c.teams_count, 0);
     $("#recordsTotals").innerHTML = ([["Colleges", cols.length], ["Registrations (teams and players)", totalTeams], ["Participants in total", totalParticipants]] as [string, number][])

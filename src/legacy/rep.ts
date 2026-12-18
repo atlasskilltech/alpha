@@ -2,6 +2,7 @@
 // CL / ACL portal: log in, register participants for own college only, see and manage own list.
 // Port of the original static/rep.js.
 import { api, cardRulesButton, cardTagsHtml, esc, kindLabel, Scope, showCardRules, statusPill, toast } from "./common";
+import { exportTable } from "@/lib/exportTable";
 import { cardKeyOf, eventCards, type EventCard } from "@/lib/eventFamilies";
 import { asksGender, effectiveGender } from "@/lib/eventRules";
 import { celebrate } from "./celebrate";
@@ -306,6 +307,13 @@ export function initRep(scope: Scope) {
     </td></tr>`).join("") || `<tr><td colspan="7" class="muted" style="padding:24px">No registrations yet.</td></tr>`;
   }
   scope.on($("#listQ"), "input", paintList);
+  scope.on($("#tab-list"), "click", (e: Event) => {
+    const b = (e.target as Element).closest<HTMLElement>("[data-export]"); if (!b) return;
+    if (!ROWS.length) { toast("No registrations to download yet", "err"); return; }
+    exportTable(b.dataset.kind!, `alpha-${(ME?.college || "college").toLowerCase()}-registrations`,
+      ["Ref", "Event", "Name", "Email", "Phone", "Team", "Registered by", "Confirmation"],
+      ROWS.map((r) => [r.ref, r.event, r.name, r.email, r.phone || "", r.team_name || "", r.registered_by || "", r.notify || ""]));
+  });
   scope.on($("#listRows"), "click", async (e: Event) => {
     const t = e.target as HTMLElement;
     const rs = t.closest<HTMLElement>("[data-resend]"), dl = t.closest<HTMLElement>("[data-del]");
