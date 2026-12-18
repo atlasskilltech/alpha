@@ -418,17 +418,25 @@ h2{position:relative}
 .card.spot::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;opacity:0;transition:opacity .4s;
   background:radial-gradient(260px circle at var(--sx,50%) var(--sy,50%),rgba(56,225,255,.16),transparent 60%)}
 .card.spot:hover::after{opacity:1}
-.orbit-wrap{position:relative;height:440px;display:grid;place-items:center;perspective:1000px;margin:30px 0 10px;overflow:hidden}
-.orbit{position:absolute;width:100%;height:100%;transform-style:preserve-3d;animation:orbitSpin 28s linear infinite}
-.orbit span{position:absolute;left:50%;top:50%;padding:7px 13px;border-radius:999px;border:1px solid rgba(56,225,255,.4);
-  background:rgba(12,18,32,.8);color:var(--cyan);font:700 .72rem var(--body);letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;
-  transform:translate(-50%,-50%) rotateY(calc(var(--i) * 360deg / var(--n, 10))) translateZ(var(--r, 260px));box-shadow:0 0 16px rgba(47,123,255,.3);opacity:.85}
-.orbit-core{position:relative;z-index:2;font-family:var(--display);font-size:clamp(2.6rem,7vw,4.4rem);color:#fff;letter-spacing:.06em;text-shadow:0 0 30px rgba(56,225,255,.7)}
-.orbit-core::before{content:"ALPHA";position:absolute;inset:0;color:#38e1ff;filter:blur(16px);opacity:.45;z-index:-1;animation:orbitPulse 3s ease-in-out infinite;pointer-events:none}
-@keyframes orbitSpin{from{transform:rotateX(-12deg) rotateY(0)}to{transform:rotateX(-12deg) rotateY(360deg)}}
-@keyframes orbitPulse{50%{opacity:1}}
-@media (max-width:768px){.orbit-wrap{height:330px}.orbit span{font-size:.6rem;transform:translate(-50%,-50%) rotateY(calc(var(--i) * 360deg / var(--n, 10))) translateZ(var(--r-m, 200px))}}
-@media (prefers-reduced-motion:reduce){.orbit,.orbit-core{animation:none}}
+/* How it works: radar sweep around ALPHA (radar.ts) */
+.rd{position:relative;height:480px;margin:30px 0 10px;overflow:hidden}
+.rd-disc{position:absolute;left:50%;top:50%;width:min(940px,96%);aspect-ratio:2/1;transform:translate(-50%,-50%);border-radius:50%;overflow:hidden}
+.rd-disc i{position:absolute;left:50%;top:50%;border-radius:50%;border:1px solid rgba(56,225,255,.18);transform:translate(-50%,-50%)}
+.rd-disc i:nth-child(1){width:100%;height:100%}.rd-disc i:nth-child(2){width:74%;height:74%}
+.rd-disc i:nth-child(3){width:48%;height:48%}.rd-disc i:nth-child(4){width:100%;height:0;border-width:1px 0 0;border-radius:0}
+.rd-disc::after{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:1px solid rgba(56,225,255,.14)}
+.rd-beam{position:absolute;left:50%;top:50%;width:100%;aspect-ratio:1;border-radius:50%;will-change:transform;
+  background:conic-gradient(from 0deg,transparent 0 250deg,rgba(56,225,255,.03) 290deg,rgba(56,225,255,.26) 358deg,rgba(127,235,255,.9) 359.6deg,transparent 360deg)}
+.rd-core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;font-family:var(--display);font-size:clamp(2.6rem,6vw,4.2rem);line-height:1;
+  color:#fff;letter-spacing:.06em;text-shadow:0 0 24px rgba(56,225,255,.8),0 0 60px rgba(47,123,255,.5);animation:rdPulse 3.2s ease-in-out infinite}
+@keyframes rdPulse{50%{text-shadow:0 0 34px rgba(56,225,255,1),0 0 90px rgba(47,123,255,.75)}}
+.rd-names{position:absolute;inset:0}
+.rd-tag{position:absolute;left:50%;top:50%;z-index:3;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;padding:6px 12px;border-radius:999px;
+  font:700 .72rem var(--body);letter-spacing:.12em;text-transform:uppercase;color:#bfeaff;background:rgba(6,14,32,.82);will-change:transform,opacity;
+  border:1px solid rgba(56,225,255,calc(.15 + var(--g,0) * .7));box-shadow:0 0 calc(var(--g,0) * 26px) rgba(56,225,255,.6)}
+.rd-tag b{width:7px;height:7px;border-radius:50%;background:#38e1ff;box-shadow:0 0 calc(4px + var(--g,0) * 12px) #38e1ff}
+@media (max-width:699px){.rd{height:420px}.rd-disc{width:min(96%,380px);aspect-ratio:1/.9}.rd-tag{font-size:.56rem;padding:5px 9px;letter-spacing:.06em;gap:6px}}
+@media (prefers-reduced-motion:reduce){.rd-core{animation:none}}
 
 /* =====================================================================
    MOTION SYSTEM: page curtain, button effects, celebration, digital pass

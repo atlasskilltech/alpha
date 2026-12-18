@@ -11,6 +11,7 @@ import { initHome } from "../home";
 import { initFx } from "../fx";
 import { initFx2 } from "../fx2";
 import { initCountdown } from "../countdown";
+import { initRadar } from "../radar";
 import { media } from "@/lib/media";
 
 /** The original static/index.html, script for script in the same order; the opening screen plays the intro video. */
@@ -24,6 +25,7 @@ export default function HomePage() {
     initFx(scope);
     initFx2(scope);
     initCountdown(scope);
+    initRadar(scope);
   });
 
   return (
@@ -136,9 +138,10 @@ export default function HomePage() {
 
       <section id="how">
         <div className="wrap">
-          <div className="orbit-wrap" aria-hidden="true">
-            <div className="orbit" id="orbit" />
-            <div className="orbit-core">ALPHA</div>
+          <div className="rd" id="radar" aria-hidden="true">
+            <div className="rd-disc"><i /><i /><i /><i /><div className="rd-beam" /></div>
+            <div className="rd-core">ALPHA</div>
+            <div className="rd-names" />
           </div>
           <span className="eyebrow">How it works</span>
           <h2 style={{ marginTop: 12 }}>Register via your college · Confirm · Enter</h2><div className="cms" data-cms="how" />

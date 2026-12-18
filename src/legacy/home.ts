@@ -1,24 +1,19 @@
-/** Port of static/home.js: event names strip + orbit, registration status, gallery, lightbox, hero video. */
+/** Port of static/home.js: event names strip + radar, registration status, gallery, lightbox, hero video. */
 import { api, esc, Scope } from "./common";
 import type { ShelfEvent } from "./shelf";
 import { reveal } from "./fx";
+import { setRadarNames } from "./radar";
+import { eventCards } from "@/lib/eventFamilies";
 import { mediaUrl } from "@/lib/api";
 import { DEFAULT_GALLERY, type GalleryItem } from "@/lib/gallery";
 
-// Scrolling strip and orbit always show the current event names (no hard-coded list)
+// Scrolling strip and radar always show the current event names (no hard-coded list)
 function paintNames(list: ShelfEvent[]) {
   const names = list.filter((e) => e.slug !== "cl-meet").map((e) => e.name);
   const row = names.map((n) => `<span>${esc(n)}</span>`).join("");
   const m = document.getElementById("marquee");
   if (m) m.innerHTML = row + row;
-  const o = document.getElementById("orbit");
-  if (o) {
-    const n = names.length || 1;
-    o.style.setProperty("--n", String(n));
-    o.style.setProperty("--r", Math.max(260, n * 28) + "px");
-    o.style.setProperty("--r-m", Math.max(200, n * 17) + "px");
-    o.innerHTML = names.map((nm, i) => `<span style="--i:${i}">${esc(nm)}</span>`).join("");
-  }
+  setRadarNames(eventCards(list.filter((e) => e.slug !== "cl-meet")).map((c) => c.name));
 }
 
 export function initHome(scope: Scope, renderShelf: (list: ShelfEvent[]) => void) {

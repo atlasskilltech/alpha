@@ -1,4 +1,4 @@
-// Port of static/fx2.js. Text scramble on headings, spotlight inside cards, orbit paused off-screen.
+// Port of static/fx2.js. Text scramble on headings, spotlight inside cards.
 import type { Scope } from "./common";
 
 const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#/";
@@ -38,12 +38,5 @@ export function initFx2(scope: Scope) {
       el.style.setProperty("--sx", e.clientX - r.left + "px");
       el.style.setProperty("--sy", e.clientY - r.top + "px");
     }, { passive: true });
-  }
-
-  const orbit = document.querySelector<HTMLElement>(".orbit");
-  if (orbit && "IntersectionObserver" in window) {
-    const io = new IntersectionObserver(([en]) => { orbit.style.animationPlayState = en.isIntersecting ? "running" : "paused"; });
-    io.observe(orbit);
-    scope.add(() => io.disconnect());
   }
 }
