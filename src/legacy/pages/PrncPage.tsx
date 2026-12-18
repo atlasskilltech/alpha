@@ -49,6 +49,7 @@ export default function PrncPage() {
                   <div className="field"><label htmlFor="sEmail">Email *</label><input id="sEmail" type="email" maxLength={160} autoComplete="email" required /></div>
                   <div className="field"><label htmlFor="sPhone">Phone (10 digits) *</label><input id="sPhone" inputMode="tel" maxLength={20} autoComplete="tel" required /></div>
                 </div>
+                <div id="sIdv"></div>
                 <div id="signupErr"></div>
                 <button className="btn btn-primary" style={{ width: "100%" }} type="submit" id="signupBtn">Register &amp; get my PRNC Code</button>
                 <p className="muted" style={{ fontSize: ".84rem", marginTop: 12 }}>One PRNC per college. Your PRNC Code is created only after you register.</p>
@@ -56,7 +57,7 @@ export default function PrncPage() {
 
               <form id="prLoginForm" className="hidden" noValidate>
                 <div className="field"><label htmlFor="lEmail">Email (the one you registered with)</label><input id="lEmail" type="email" autoComplete="email" required /></div>
-                <div className="field"><label htmlFor="lCode">PRNC Code</label><input id="lCode" placeholder="ALPHA-XXX-0000" autoCapitalize="characters" autoComplete="off" spellCheck={false} required /></div>
+                <div className="field"><label htmlFor="lCode">PRNC Code</label><input id="lCode" placeholder="3 digits, e.g. 047" inputMode="numeric" maxLength={3} autoComplete="off" spellCheck={false} required /></div>
                 <div id="loginErr"></div>
                 <button className="btn btn-primary" style={{ width: "100%" }} type="submit">Log in</button>
                 <p className="muted" style={{ fontSize: ".88rem", marginTop: 14 }}><a href="#" id="forgotLink" style={{ color: "var(--cyan)" }}>Forgot your code?</a></p>

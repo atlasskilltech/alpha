@@ -6,6 +6,7 @@ import { exportTable } from "@/lib/exportTable";
 import { cardKeyOf, eventCards, type EventCard } from "@/lib/eventFamilies";
 import { asksGender, effectiveGender } from "@/lib/eventRules";
 import { celebrate } from "./celebrate";
+import { idBox, idsReady, idToken, initIdChecks } from "./idcheck";
 
 export function initRep(scope: Scope) {
   // /rep lists the event cards; Register opens /rep/register?e=<card> (a page of its own) with the form.
@@ -41,9 +42,13 @@ export function initRep(scope: Scope) {
 
   const flash = (sel: string, msg: string, bad = true) => { $(sel).innerHTML = msg ? `<div class="${bad ? "errbox" : "okbox"}">${esc(msg)}</div>` : ""; };
 
-  document.querySelectorAll<HTMLElement>("[data-role]").forEach((b) => scope.on(b, "click", () => {
-    document.querySelectorAll("[data-role]").forEach((x) => x.classList.toggle("on", x === b));
+  // sign-up: the person's own Government ID + University ID
+  $("#sIdv").innerHTML = idBox("CL");
+  initIdChecks(scope, $("#signupForm"));
+  document.querySelectorAll<HTMLElement>("button[data-role]").forEach((b) => scope.on(b, "click", () => {
+    document.querySelectorAll("button[data-role]").forEach((x) => x.classList.toggle("on", x === b));
     $in("#sRole").value = b.dataset.role!;
+    const box = document.querySelector<HTMLElement>("#sIdv .idv"); if (box) box.dataset.role = b.dataset.role!;
   }));
   document.querySelectorAll<HTMLElement>("[data-auth]").forEach((b) => scope.on(b, "click", () => {
     document.querySelectorAll("[data-auth]").forEach((x) => x.classList.toggle("on", x === b));
@@ -66,12 +71,14 @@ export function initRep(scope: Scope) {
 
   scope.on($("#signupForm"), "submit", async (e: Event) => {
     e.preventDefault();
+    if (!idsReady($("#signupForm"))) return;
     const btn = $<HTMLButtonElement>("#signupBtn"); btn.disabled = true; btn.textContent = "Registering…";
     try {
       const r = await api("/api/rep/signup", { body: {
         college_name: $in("#sCollege").value.trim(),
         role: $in("#sRole").value,
         name: $in("#sName").value.trim(), email: $in("#sEmail").value.trim(), phone: $in("#sPhone").value.trim(),
+        id_check: idToken($("#sIdv")),
       } });
       // success: a notification, then straight to the Log in tab with the email filled in
       const email = $in("#sEmail").value.trim();
@@ -81,7 +88,8 @@ export function initRep(scope: Scope) {
       $in("#lEmail").value = email;
       $in("#lPin").focus();
       $<HTMLFormElement>("#signupForm").reset();
-      document.querySelector<HTMLElement>('[data-role="CL"]')?.click();
+      $("#sIdv").innerHTML = idBox("CL");
+      document.querySelector<HTMLElement>('button[data-role="CL"]')?.click();
     } catch (err: any) { flash("#signupMsg", err.message); }
     finally { btn.disabled = false; btn.textContent = "Register my college"; }
   });
@@ -153,26 +161,29 @@ export function initRep(scope: Scope) {
     <div class="field"><label>Email *</label><input name="email" type="email" value="${esc(p.email || "")}" ${ro} required></div>
     <div class="field"><label>Department &amp; year</label><input name="dept_year" placeholder="e.g. CSE · 2nd year" value="${esc(p.dept_year || "")}"></div>
     ${gender ? genderPick(`${prefix}_gender`, p.gender) : ""}
+    ${readonly ? "" : idBox(label.startsWith("Captain") ? "Captain" : "Participant", p.id_check || "")}
   </fieldset>`;
   }
-  function memberRow(i: number, m: { name?: string; phone?: string; gender?: string } = {}, gender = false) {
+  function memberRow(i: number, m: { name?: string; phone?: string; gender?: string; id_check?: string } = {}, gender = false) {
     return `<div class="member"><div class="member-head"><span>Player ${i + 2}</span>
     <button type="button" class="btn btn-ghost btn-sm" data-remove="${i}">Remove</button></div>
     <div class="grid2"><div class="field" style="margin:0"><label>Name *</label><input name="m_name" value="${esc(m.name || "")}" required></div>
     <div class="field" style="margin:0"><label>Phone</label><input name="m_phone" inputmode="tel" value="${esc(m.phone || "")}"></div></div>
-    ${gender ? genderPick(`m_gender_${i}`, m.gender) : ""}</div>`;
+    ${gender ? genderPick(`m_gender_${i}`, m.gender) : ""}${idBox("Player", m.id_check || "")}</div>`;
   }
   /** The players typed so far, so adding or removing one keeps what was entered. */
   const readMembers = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>(".member")].map((row) => ({
     name: row.querySelector<HTMLInputElement>('[name="m_name"]')!.value.trim(),
     phone: row.querySelector<HTMLInputElement>('[name="m_phone"]')!.value.trim(),
     gender: row.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value || "",
+    id_check: idToken(row),
   }));
 
   // the original added a new click listener to #formWrap for every opened team form; keep one at a time
   let teamClick: ((e: Event) => void) | null = null;
   const formWrap = $("#formWrap");
   scope.add(() => { if (teamClick) formWrap.removeEventListener("click", teamClick); });
+  initIdChecks(scope, formWrap);
 
   function openForm(ev: any) {
     SELECTED = ev;
@@ -218,7 +229,7 @@ export function initRep(scope: Scope) {
     if (teamClick) { wrap.removeEventListener("click", teamClick); teamClick = null; }
     if (ev.kind === "team" && ev.reg_open) {
       let count = Math.max(0, ev.team_min - 1);
-      let typed: { name?: string; phone?: string; gender?: string }[] = [];
+      let typed: { name?: string; phone?: string; gender?: string; id_check?: string }[] = [];
       const draw = () => {
         $("#members").innerHTML = Array.from({ length: count }, (_, i) => memberRow(i, typed[i], askG)).join("");
         $("#sizeHint").textContent = `Players: ${count + 1} of ${ev.team_min}–${ev.team_max} (captain included)`;
@@ -242,7 +253,7 @@ export function initRep(scope: Scope) {
     const fs = form.querySelector(`[data-prefix="${pre}"]`)!;
     const g = (n: string) => (fs.querySelector<HTMLInputElement>(`[name="${n}"]`)?.value || "").trim();
     return { name: g("name"), phone: g("phone"), email: g("email"), dept_year: g("dept_year"),
-      gender: fs.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value || "" };
+      gender: fs.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value || "", id_check: idToken(fs) };
   };
 
   scope.on(formWrap, "submit", async (e: Event) => {
@@ -251,6 +262,7 @@ export function initRep(scope: Scope) {
     e.preventDefault();
     const ev = SELECTED;
     if (!form.checkValidity()) { form.reportValidity(); return; }
+    if (!idsReady(form)) return;
     const payload: any = { event: ev.slug };
     if (ev.kind === "individual") payload.participant = readP(form, "participant");
     if (ev.kind === "team") {

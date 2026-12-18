@@ -257,7 +257,7 @@ export function initAdmin(scope: Scope) {
     if (name !== "scan") stopCam();
     const loaders: Record<string, () => unknown> = {
       dash: loadDash, regs: loadRegs, score: loadScore, scan: loadScan, colleges: () => { loadColleges(); loadManualOptions(); },
-      msgs: loadMsgs, events: loadEventsAdmin, sheet: loadSheet, music: loadMusic, gallery: loadGallery, countdown: loadCountdown, content: loadContentAdmin, access: loadAccess, records: loadRecords, sponsors: loadSponsors, prnc: loadPrnc,
+      msgs: loadMsgs, events: loadEventsAdmin, sheet: loadSheet, music: loadMusic, gallery: loadGallery, countdown: loadCountdown, content: loadContentAdmin, access: loadAccess, records: loadRecords, sponsors: loadSponsors, prnc: loadPrnc, verify: loadVerify,
     };
     (loaders[name] || (() => {}))();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -297,17 +297,24 @@ export function initAdmin(scope: Scope) {
     if (key === "regs") {
       const rows: Cell[][] = [];
       for (const r of REGS) for (const p of regPeople(r)) rows.push([r.ref, r.event, r.team_name || "", p.name, p.role, p.phone || "", p.email || "",
-        r.college, r.registered_by || "", r.notify || "", r.checked_in_at ? "Yes" : "No", r.created_at || ""]);
-      return ["alpha-registrations", ["Ref", "Event", "Team", "Participant", "Role", "Phone", "Email", "College", "Registered by", "Confirmation", "Checked in", "Registered at"], rows];
+        r.college, r.prnc_code || "", r.registered_by || "", r.notify || "", r.checked_in_at ? "Yes" : "No", r.created_at || ""]);
+      return ["alpha-registrations", ["Ref", "Event", "Team", "Participant", "Role", "Phone", "Email", "College", "PRNC Code", "Registered by", "Confirmation", "Checked in", "Registered at"], rows];
     }
     if (key === "records") {
       const rows: Cell[][] = [];
       for (const c of RECORDS) for (const ev of c.events) for (const en of ev.entries) for (const p of en.people) {
-        rows.push([c.name, ev.event, ev.group || "", en.ref, en.team_name || en.captain, p.name, p.role || "", p.email || "", p.phone || "",
+        rows.push([c.name, c.prnc_code || "", ev.event, ev.group || "", en.ref, en.team_name || en.captain, p.name, p.role || "", p.email || "", p.phone || "",
           en.count, en.checked_in ? "Yes" : "No"]);
       }
-      return ["alpha-college-records", ["College", "Event", "Group", "Ref", "Team / entry", "Participant", "Role", "Email", "Phone", "People in entry", "Checked in"], rows];
+      return ["alpha-college-records", ["College", "PRNC Code", "Event", "Group", "Ref", "Team / entry", "Participant", "Role", "Email", "Phone", "People in entry", "Checked in"], rows];
     }
+    if (key === "verify") return ["alpha-id-verification",
+      ["Name", "Role", "College", "PRNC Code", "Event", "Ref", "Team", "Phone", "Email", "ID status", "Name on Government ID", "Government ID number",
+        "Name on University ID", "University ID number", "Reasons", "Checked by", "Uploaded at"],
+      vfFiltered().map((r) => { const ck = r.check;
+        return [r.name, r.role, r.college, r.prnc_code || "", r.event || "", r.ref || "", r.team || "", r.phone || "", r.email || "", vfLabel(r),
+          ck?.gov?.name || "", ck?.gov?.id_number || "", ck?.uni?.name || "", ck?.uni?.id_number || "", (ck?.reasons || []).join(" "),
+          ck ? (ck.reviewed_by || (ck.ai === "approved" || ck.ai === "rejected" ? "AI" : "")) : "", ck?.created_at || ""]; })];
     return null;
   }
   scope.on(document, "click", (e: Event) => {
@@ -356,13 +363,14 @@ export function initAdmin(scope: Scope) {
       <td>${i ? esc(p.name) : `<b>${esc(p.name)}</b>`} <span class="muted" style="font-size:.78rem">${n > 1 ? `(${esc(p.role)})` : ""}</span></td>
       <td style="white-space:nowrap">${esc(p.phone || "—")}</td>
       ${i ? "" : `<td${rs}>${esc(r.email)}</td>
-      <td${rs}>${esc(r.college)}</td><td${rs} class="muted" style="font-size:.8rem">${esc(r.registered_by || "—")}</td>
+      <td${rs}>${esc(r.college)}</td><td${rs}>${r.prnc_code ? `<span class="ref" style="font-size:.78rem">${esc(r.prnc_code)}</span>` : '<span class="muted">—</span>'}</td>
+      <td${rs} class="muted" style="font-size:.8rem">${esc(r.registered_by || "—")}</td>
       <td${rs} style="font-size:.78rem">${esc(r.notify || "—")}</td><td${rs}>${entryBadge(r)}</td>
       <td${rs} style="white-space:nowrap">
         <button class="btn btn-ghost btn-sm" data-resend="${r.id}">Resend</button>
         <button class="btn btn-danger btn-sm" data-del="${r.id}" data-ref="${esc(r.ref)}">Delete</button></td>`}</tr>`).join("");
     }).join("")
-      || `<tr><td colspan="10" class="muted" style="padding:24px">No registrations.</td></tr>`;
+      || `<tr><td colspan="11" class="muted" style="padding:24px">No registrations.</td></tr>`;
   }
   ["rEvent", "rCollege"].forEach((id) => scope.on($("#" + id), "change", loadRegs));
   let rT: ReturnType<typeof setTimeout> | undefined;
@@ -1149,6 +1157,81 @@ export function initAdmin(scope: Scope) {
   });
 
   // ---------- College records: every college, every event, every participant
+  // ---------- ID verification
+  let VF: any[] = [];
+  const vfState = (r: any) => (r.check ? r.check.status : "missing");
+  function vfLabel(r: any) {
+    const st = vfState(r);
+    return st === "approved" ? (r.check.reviewed ? "Approved (admin)" : "Approved") : st === "rejected" ? (r.check.reviewed ? "Rejected (admin)" : "Rejected")
+      : st === "pending" ? "Pending" : "Not uploaded";
+  }
+  function vfFiltered() {
+    const q = ($<HTMLInputElement>("#vfQ")?.value || "").trim().toLowerCase(), st = $<HTMLSelectElement>("#vfStatus")?.value || "", role = $<HTMLSelectElement>("#vfRole")?.value || "";
+    return VF.filter((r) => (!st || (st === "unused" ? r.unused : !r.unused && vfState(r) === st)) && (!role || r.role === role)
+      && (!q || [r.name, r.college, r.event, r.ref, r.team, r.prnc_code, r.email, r.phone].join(" ").toLowerCase().includes(q)));
+  }
+  async function loadVerify() {
+    const d = await api("/api/admin/verification");
+    if (!alive) return;
+    VF = d.rows;
+    const people = VF.filter((r) => !r.unused), n = (st: string) => people.filter((r) => vfState(r) === st).length;
+    $("#vfStats").innerHTML = ([["Approved", n("approved")], ["Rejected", n("rejected")], ["Pending", n("pending")], ["Not uploaded", n("missing")]] as [string, number][])
+      .map(([l, v]) => `<div class="card stat"><b>${v}</b><span>${l}</span></div>`).join("");
+    paintVerify();
+  }
+  function paintVerify() {
+    const pill = (r: any) => { const st = vfState(r);
+      return `<span class="pill vf-${st}">${st === "approved" ? "✓ " : st === "rejected" ? "✕ " : ""}${esc(vfLabel(r))}</span>`; };
+    const read = (d: any, label: string) => d ? `<div style="font-size:.8rem"><span class="muted">${label}:</span> <b>${esc(d.name || "—")}</b>${d.id_number ? ` · ${esc(d.id_number)}` : ""}</div>` : "";
+    $("#vfRows").innerHTML = vfFiltered().map((r) => { const ck = r.check;
+      return `<tr>
+      <td><b>${esc(r.name || "—")}</b>${r.phone ? `<div class="muted" style="font-size:.78rem">${esc(r.phone)}</div>` : ""}</td>
+      <td>${esc(r.role)}${r.unused ? '<div class="muted" style="font-size:.74rem">not registered yet</div>' : ""}</td>
+      <td>${esc(r.college || "—")}</td>
+      <td>${r.prnc_code ? `<span class="ref" style="font-size:.78rem">${esc(r.prnc_code)}</span>` : '<span class="muted">—</span>'}</td>
+      <td>${r.event ? `${esc(r.event)}${r.team ? `<div class="muted" style="font-size:.78rem">${esc(r.team)}</div>` : ""}<div><span class="ref" style="font-size:.72rem">${esc(r.ref)}</span></div>` : '<span class="muted">—</span>'}</td>
+      <td>${pill(r)}${ck?.reviewed_by ? `<div class="muted" style="font-size:.72rem">by ${esc(ck.reviewed_by)}</div>` : ""}</td>
+      <td>${ck ? read(ck.gov, "Govt") + read(ck.uni, "Univ") || '<span class="muted">—</span>' : '<span class="muted">—</span>'}</td>
+      <td style="font-size:.8rem;max-width:280px">${ck ? (ck.reasons || []).map((x: string) => esc(x)).join("<br>") || '<span class="muted">—</span>' : '<span class="muted">No IDs uploaded</span>'}
+        ${ck?.review_note && ck.status !== "rejected" ? `<div class="muted">Note: ${esc(ck.review_note)}</div>` : ""}</td>
+      <td style="white-space:nowrap">${ck ? `<button class="btn btn-ghost btn-sm" data-vview="${esc(ck.token)}">View IDs</button>
+        ${ck.status !== "approved" ? `<button class="btn btn-primary btn-sm" data-vset="approved" data-t="${esc(ck.token)}">Approve</button>` : ""}
+        ${ck.status !== "rejected" ? `<button class="btn btn-danger btn-sm" data-vset="rejected" data-t="${esc(ck.token)}">Reject</button>` : ""}` : ""}</td></tr>`; }).join("")
+      || `<tr><td colspan="9" class="muted" style="padding:24px">Nobody here.</td></tr>`;
+  }
+  ["vfStatus", "vfRole"].forEach((id) => scope.on($("#" + id), "change", paintVerify));
+  scope.on($("#vfQ"), "input", paintVerify);
+  scope.on($("#vfRows"), "click", async (e: Event) => {
+    const t = e.target as Element;
+    const v = t.closest<HTMLElement>("[data-vview]"), set = t.closest<HTMLElement>("[data-vset]");
+    if (v) showIds(VF.find((r) => r.check?.token === v.dataset.vview));
+    if (set) {
+      const status = set.dataset.vset!;
+      const note = prompt(status === "approved" ? "Approve these IDs. Note (optional):" : "Reject these IDs. Reason shown to the participant:", "");
+      if (note === null) return;
+      try { await api(`/api/admin/idcheck/${encodeURIComponent(set.dataset.t!)}`, { method: "PUT", body: { status, note } }); toast(status === "approved" ? "Approved" : "Rejected"); loadVerify(); }
+      catch (err: any) { toast(err.message, "err"); }
+    }
+  });
+  /** Both documents side by side (served only to the admin). */
+  function showIds(r: any) {
+    if (!r?.check) return;
+    const doc = (w: "gov" | "uni", label: string) => {
+      const f = r.check.files?.[w] || {}, url = esc(f.url || "");
+      if (!f.url) return `<figure class="vf-doc"><figcaption>${label}</figcaption><p class="muted">File not available.</p></figure>`;
+      const pdf = Boolean(f.pdf);
+      return `<figure class="vf-doc"><figcaption>${label}</figcaption>${pdf ? `<iframe src="${url}" title="${label}"></iframe>` : `<a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="${label}"></a>`}</figure>`;
+    };
+    const m = document.createElement("div");
+    m.className = "vf-modal";
+    m.innerHTML = `<div class="card panel vf-box" role="dialog" aria-modal="true" aria-label="IDs">
+      <button type="button" class="vf-x" data-close aria-label="Close">✕</button>
+      <div class="eyebrow">${esc(r.role)} · ${esc(r.college || "")}</div><h2 style="font-size:2rem;margin:6px 0 0;color:#fff">${esc(r.name)}</h2>
+      <div class="vf-docs">${doc("gov", "Government ID")}${doc("uni", "University ID")}</div></div>`;
+    document.body.appendChild(m);
+    m.addEventListener("click", (e) => { const x = e.target as HTMLElement; if (x === m || x.closest("[data-close]")) m.remove(); });
+  }
+
   async function loadRecords() {
     const cols: any[] = await api("/api/admin/college-records");
     if (!alive) return;
@@ -1161,6 +1244,7 @@ export function initAdmin(scope: Scope) {
       <details class="card" style="padding:16px;margin-bottom:12px">
         <summary style="cursor:pointer;font-family:var(--display);font-size:1.5rem;color:#fff;letter-spacing:.03em">${esc(c.name)}
           <span class="muted" style="font-family:var(--body);font-size:.85rem;letter-spacing:0;margin-left:10px">${c.events_count} events · ${c.teams_count} registrations · <b style="color:#38e1ff">${c.participants_total} participants</b></span></summary>
+        ${c.prnc_code ? `<div style="margin-top:10px"><span class="pill">PRNC Code</span> <span class="ref" style="font-size:.8rem">${esc(c.prnc_code)}</span></div>` : ""}
         <div class="kv" style="grid-template-columns:1fr 1fr;margin:14px 0">
           <div><small>CL</small><b>${esc(c.cl.name || "—")}</b><br><span class="muted" style="font-size:.85rem">${esc(c.cl.email || "")} ${esc(c.cl.phone || "")}</span></div>
           <div><small>ACL</small><b>${esc(c.acl.name || "—")}</b><br><span class="muted" style="font-size:.85rem">${esc(c.acl.email || "")} ${esc(c.acl.phone || "")}</span></div>

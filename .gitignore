@@ -43,3 +43,6 @@ next-env.d.ts
 
 # Uploaded music when S3 keys are not set
 /data/
+
+# uploaded ID documents (private)
+/data/id-docs/

@@ -148,6 +148,15 @@ const SCHEMA = [
     tabs TEXT NULL, college_id INT NULL, rep_role VARCHAR(5) DEFAULT '',
     created_at VARCHAR(32), last_login_at VARCHAR(32)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  // ID verification: one row per upload of a Government ID + University ID (see src/server/idcheck.ts)
+  `CREATE TABLE IF NOT EXISTS alpha_id_checks (
+    id INT AUTO_INCREMENT PRIMARY KEY, token VARCHAR(40) NOT NULL UNIQUE, name VARCHAR(255) NOT NULL,
+    context VARCHAR(40) DEFAULT '', college VARCHAR(255) DEFAULT '', status VARCHAR(12) NOT NULL, ai_status VARCHAR(12) DEFAULT '',
+    reasons TEXT NULL, result MEDIUMTEXT NULL, gov_file VARCHAR(120) DEFAULT '', uni_file VARCHAR(120) DEFAULT '',
+    gov_type VARCHAR(60) DEFAULT '', uni_type VARCHAR(60) DEFAULT '', stored VARCHAR(8) DEFAULT 'local', ip VARCHAR(64) DEFAULT '',
+    reviewed_by VARCHAR(190) DEFAULT '', reviewed_at VARCHAR(32) NULL, review_note TEXT NULL, created_at VARCHAR(32) NOT NULL,
+    INDEX (status)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 ];
 
 /** The first Super Admin, added once when the admin_users table is empty. Sign-in is with Google. */
@@ -229,6 +238,21 @@ async function syncCatalog(c: PoolConnection) {
   }
 }
 
+/** PRNC Codes are 3 digits, 000 to 999, picked at random. Codes in the old ALPHA-XXX-1234 form are replaced once. */
+async function threeDigitPrncCodes(c: PoolConnection) {
+  const [rows] = await c.query<RowDataPacket[]>("SELECT id, code FROM alpha_prnc ORDER BY id");
+  const used = new Set(rows.map((r) => String(r.code)).filter((x) => /^\d{3}$/.test(x)));
+  for (const r of rows) {
+    if (/^\d{3}$/.test(String(r.code))) continue;
+    const free = Array.from({ length: 1000 }, (_, i) => String(i).padStart(3, "0")).filter((x) => !used.has(x));
+    if (!free.length) { console.error("[alpha] no free 3-digit PRNC Code left"); return; }
+    const code = free[Math.floor(Math.random() * free.length)];
+    used.add(code);
+    await c.query("UPDATE alpha_prnc SET code=?, updated_at=? WHERE id=?", [code, nowIso(), r.id]);
+    console.log(`[alpha] PRNC ${r.id}: code ${r.code} changed to ${code}`);
+  }
+}
+
 async function initDb() {
   const c: PoolConnection = await pool().getConnection();
   try {
@@ -251,6 +275,9 @@ async function initDb() {
       ["alpha_events", "rules", "TEXT NULL"],
       // 1 once the admin edits an event's rules: start-up then keeps them instead of the brochure's
       ["alpha_events", "rules_edited", "TINYINT DEFAULT 0"], ["alpha_events", "details_edited", "TINYINT DEFAULT 0"], ["alpha_registrations", "gender", "VARCHAR(2) DEFAULT ''"],
+      // ID verification tokens (alpha_id_checks.token) of the participant, the CL / ACL and the PRNC
+      ["alpha_registrations", "id_check", "VARCHAR(40) DEFAULT ''"], ["alpha_colleges", "cl_id_check", "VARCHAR(40) DEFAULT ''"],
+      ["alpha_colleges", "acl_id_check", "VARCHAR(40) DEFAULT ''"], ["alpha_prnc", "id_check", "VARCHAR(40) DEFAULT ''"],
     ];
     for (const [table, col, def] of added) {
       const [have] = await c.query<RowDataPacket[]>(
@@ -258,6 +285,7 @@ async function initDb() {
       if (!have.length) await c.query(`ALTER TABLE \`${table}\` ADD COLUMN ${col} ${def}`);
     }
     await syncCatalog(c);
+    await threeDigitPrncCodes(c);
     const [admins] = await c.query<RowDataPacket[]>("SELECT 1 FROM alpha_admin_users LIMIT 1");
     if (!admins.length) {
       await c.query("INSERT INTO alpha_admin_users (email, role, active, created_at) VALUES (?, 'super', 1, ?)", [FIRST_SUPER_ADMIN, nowIso()]);

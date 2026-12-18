@@ -65,6 +65,7 @@ export function AdminPage() {
             <button data-tab="content">Page Text</button>
             <button data-tab="prnc">PRNC</button>
             <button data-tab="sponsors">Sponsors</button>
+            <button data-tab="verify">Verification</button>
             <button data-tab="access">Access</button>
           </div>
         </div>
@@ -85,8 +86,8 @@ export function AdminPage() {
               <button type="button" className="btn btn-ghost btn-sm" data-export="regs" data-kind="csv">⬇ CSV</button>
               <button type="button" className="btn btn-ghost btn-sm" data-export="regs" data-kind="xlsx">⬇ Excel</button>
             </div>
-            <div className="card tbl-wrap" style={{ padding: 0 }}><table className="data" style={{ minWidth: 1080 }}><thead><tr>
-              <th>Ref</th><th>Event</th><th>Name</th><th>Phone</th><th>Email</th><th>College</th><th>Registered by</th><th>Confirmation</th><th>Entry</th><th></th></tr></thead>
+            <div className="card tbl-wrap" style={{ padding: 0 }}><table className="data" style={{ minWidth: 1160 }}><thead><tr>
+              <th>Ref</th><th>Event</th><th>Name</th><th>Phone</th><th>Email</th><th>College</th><th>PRNC Code</th><th>Registered by</th><th>Confirmation</th><th>Entry</th><th></th></tr></thead>
               <tbody id="regRows"></tbody></table></div>
             <div className="danger-zone">
               <h3 style={{ fontSize: "1.5rem", color: "var(--bad)" }}>Clear entries (testing → go live)</h3>
@@ -304,6 +305,29 @@ export function AdminPage() {
             <div className="card tbl-wrap" style={{ padding: 0 }}><table className="data" style={{ minWidth: 1100 }}><thead><tr>
               <th>College</th><th>PRNC</th><th>PRNC Code</th><th>Events</th><th>Participants</th><th>In review</th><th>Last submit</th><th>Access</th><th></th></tr></thead>
               <tbody id="prRows"></tbody></table></div>
+          </section>
+
+          <section className="tab hidden" id="tab-verify" style={{ padding: 0 }}>
+            <div className="card panel" style={{ marginBottom: 18 }}>
+              <h3 style={h3}>ID verification</h3>
+              <p className="muted" style={mutedP}>Every participant (CL, ACL, PRNC and each player) uploads a Government ID and a University ID. The AI reads both, checks the photos are clear and valid and that the names match: Approved lets them continue, Rejected asks them to re-upload. Pending means the automatic check was not available (AI_API_KEY not set) and the fest office must check by hand. You can approve or reject any check here. <span id="vfAi"></span></p>
+              <div id="vfStats" className="stats adm-stats4" style={{ margin: 0 }}></div>
+              <Exp k="verify" label="Everyone with their ID status and PRNC Code" />
+            </div>
+            <div className="toolbar">
+              <input id="vfQ" placeholder="Search name, college, event, ref, PRNC code…" />
+              <select id="vfStatus">
+                <option value="">All</option><option value="approved">Approved</option><option value="rejected">Rejected</option>
+                <option value="pending">Pending</option><option value="missing">Not uploaded</option><option value="unused">Uploads not used yet</option>
+              </select>
+              <select id="vfRole">
+                <option value="">Everyone</option><option value="CL">CL</option><option value="ACL">ACL</option><option value="PRNC">PRNC</option>
+                <option value="Captain">Captains</option><option value="Participant">Participants</option><option value="Player">Players</option>
+              </select>
+            </div>
+            <div className="card tbl-wrap" style={{ padding: 0 }}><table className="data" style={{ minWidth: 1200 }}><thead><tr>
+              <th>Name</th><th>Role</th><th>College</th><th>PRNC Code</th><th>Event / Ref</th><th>Status</th><th>Read from the IDs</th><th>Reasons</th><th></th></tr></thead>
+              <tbody id="vfRows"></tbody></table></div>
           </section>
 
           <section className="tab hidden" id="tab-sponsors" style={{ padding: 0 }}>

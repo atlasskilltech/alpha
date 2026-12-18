@@ -21,12 +21,12 @@ interface EventRow {
 interface CollegeRow {
   id: number; code: string; name: string; cl_name: string; cl_email: string; cl_phone: string;
   acl_name: string; acl_email: string; acl_phone: string; active: number; created_at: string;
-  college_pin: string; pin_set_at: string;
+  college_pin: string; pin_set_at: string; cl_id_check?: string; acl_id_check?: string;
 }
 interface RegRow {
   id: number; ref: string; token: string; event_id: number; college_id: number | null; registered_by: string;
   name: string; email: string; phone: string; college: string; dept_year: string; team_name: string;
-  members: string; points: number | null; checked_in_at: string | null; created_at: string;
+  members: string; points: number | null; checked_in_at: string | null; created_at: string; id_check?: string;
 }
 interface OutboxRowDb { id: number; registration_id: number; channel: "email" | "whatsapp"; to_addr: string; status: string; detail: string; created_at: string; sent_at: string | null }
 interface ParagraphRow { id: number; section: string; body: string; position: number; created_at: string }
@@ -43,7 +43,12 @@ interface DB {
   settings: Record<string, string>;
   music: Track[];
   sponsors?: SponsorRow[];
+  idchecks?: IdCheckRow[];
 }
+interface IdCheckRow { token: string; name: string; context: string; college: string; status: string; reasons: string[];
+  gov: { name: string; id_number: string; type: string } ; uni: { name: string; id_number: string; type: string };
+  files: { gov: { url: string; pdf: boolean }; uni: { url: string; pdf: boolean } };
+  reviewed_by: string; reviewed_at: string; review_note: string; created_at: string }
 interface SponsorRow { id: number; name: string; email: string; phone: string; company: string; sponsor_type: string; message: string;
   status: string; note: string | null; notify_status: string; created_at: string; updated_at: string | null }
 
@@ -199,7 +204,7 @@ function regPublic(db: DB, r: RegRow, nm: Record<number, string> = {}) {
     id: r.id, ref: r.ref, token: r.token, event_id: r.event_id, event: j.event_name, event_slug: j.event_slug, kind: j.kind,
     name: r.name, email: r.email, phone: r.phone, college: r.college, college_id: r.college_id, registered_by: r.registered_by,
     dept_year: r.dept_year, team_name: r.team_name, members: JSON.parse(r.members || "[]"), points: r.points,
-    checked_in_at: r.checked_in_at, created_at: r.created_at, notify: nm[r.id] || "",
+    checked_in_at: r.checked_in_at, created_at: r.created_at, notify: nm[r.id] || "", id_check: r.id_check || "", prnc_code: "",
   };
 }
 function ranked<T extends { points: number | null }>(rows: T[]): [number, T][] {
@@ -260,14 +265,42 @@ function person(d: Row, label: string, college: string) {
   if (!name) fail(400, `${label}: name is required`);
   if (!EMAIL_RE.test(email)) fail(400, `${label}: a valid email is required`);
   if (!validPhone(phone)) fail(400, `${label}: a valid 10-digit phone is required`);
-  return { name, email, phone, college, dept_year: clean(d?.dept_year, 60) };
+  return { name, email, phone, college, dept_year: clean(d?.dept_year, 60), id_check: clean(d?.id_check, 40) };
 }
 
-function createRegistration(db: DB, ev: EventRow, college: CollegeRow, d: Row, by: string) {
+// ID verification (preview: no AI; a name with "blur" is rejected as blurry, "mismatch" as names that don't match)
+function needIdCheck(db: DB, token: unknown, name: string, label: string) {
+  const ck = (db.idchecks || []).find((x) => x.token === clean(token, 40));
+  if (!ck) fail(400, `${label}: upload the Government ID and University ID and verify them first`);
+  if (ck!.status === "rejected") fail(400, `${label}: ID verification was rejected. Re-upload clear photos of both IDs.`);
+  if (normName(ck!.name) !== normName(name)) fail(400, `${label}: the IDs were verified for "${ck!.name}". Verify the IDs again for ${name}.`);
+}
+function idPublic(c: IdCheckRow) {
+  const reasons = !c.reviewed_at ? c.reasons : c.status === "rejected" ? [c.review_note ? `Fest office: ${c.review_note}` : "The fest office rejected these IDs."] : [];
+  const doc = (d: IdCheckRow["gov"]) => ({ type: d.type, name: d.name, id_number: d.id_number, checks: { clear: true, readable: true, valid: true } });
+  return { token: c.token, status: c.status, name: c.name, reasons, reviewed: Boolean(c.reviewed_at), ai: "preview",
+    gov: doc(c.gov), uni: doc(c.uni), names_match: !c.reasons.some((x) => x.startsWith("Names")) };
+}
+const idAdmin = (c: IdCheckRow) => ({ ...idPublic(c), context: c.context, college: c.college, created_at: c.created_at,
+  reviewed_by: c.reviewed_by, reviewed_at: c.reviewed_at, review_note: c.review_note, files: c.files });
+/** A small copy of an uploaded photo for the preview's admin view (localStorage is small). */
+async function thumb(d: Row | undefined): Promise<{ url: string; pdf: boolean }> {
+  const data = String(d?.data || ""), pdf = String(d?.type || "").includes("pdf");
+  if (pdf || typeof createImageBitmap === "undefined") return { url: "", pdf };
+  try {
+    const bmp = await createImageBitmap(await (await fetch(data)).blob());
+    const k = Math.min(1, 520 / Math.max(bmp.width, bmp.height)), cv = document.createElement("canvas");
+    cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+    cv.getContext("2d")!.drawImage(bmp, 0, 0, cv.width, cv.height);
+    return { url: cv.toDataURL("image/jpeg", 0.7), pdf: false };
+  } catch { return { url: "", pdf: false }; }
+}
+
+function createRegistration(db: DB, ev: EventRow, college: CollegeRow, d: Row, by: string, ids = true) {
   if (!ev.reg_open) fail(403, `Registration for ${ev.name} is not open yet (${STATUS_LABELS[ev.reg_status] || "Coming Soon"})`);
   if (ev.capacity && db.registrations.filter((r) => r.event_id === ev.id).length >= ev.capacity) fail(409, `${ev.name} is full`);
   const cname = college.name;
-  let p: { name: string; email: string; phone: string; college: string; dept_year: string };
+  let p: { name: string; email: string; phone: string; college: string; dept_year: string; id_check?: string };
   let team_name = "", members: Row[] = [];
   if (ev.kind === "individual") {
     p = person((d.participant as Row) || {}, "Participant", cname);
@@ -280,7 +313,7 @@ function createRegistration(db: DB, ev: EventRow, college: CollegeRow, d: Row, b
       if (!nm) continue;
       const ph = cleanPhone(m.phone);
       if (ph && !validPhone(ph)) fail(400, `${nm}: phone must be 10 digits`);
-      members.push({ name: nm, phone: ph, gender: m.gender });
+      members.push({ name: nm, phone: ph, gender: m.gender, id_check: clean(m.id_check, 40) });
     }
     const total = members.length + 1;
     if (total < ev.team_min || total > ev.team_max) fail(400, `Squad must have ${ev.team_min}-${ev.team_max} players (you have ${total}, including captain)`);
@@ -312,13 +345,17 @@ function createRegistration(db: DB, ev: EventRow, college: CollegeRow, d: Row, b
     }
     let gs: string[] = [];
     try { gs = checkGenders(ev, [(d.participant as Row)?.gender, ...members.map((m) => m.gender)]); } catch (e) { fail(400, (e as Error).message); }
-    members = members.map((m, i) => (gs[i + 1] ? { ...m, gender: gs[i + 1] } : { name: m.name, phone: m.phone }));
+    members = members.map((m, i) => (gs[i + 1] ? { ...m, gender: gs[i + 1] } : { name: m.name, phone: m.phone, id_check: m.id_check || "" }));
+    if (ids) {
+      needIdCheck(db, p.id_check, p.name, ev.kind === "team" ? "Captain" : "Participant");
+      for (const m of members) needIdCheck(db, m.id_check, String(m.name), String(m.name));
+    }
   }
   let ref = "";
   do { ref = "ALP-" + rand(6); } while (db.registrations.some((r) => r.ref === ref));
   const reg: RegRow = { id: nextId(db, "registrations"), ref, token: token(), event_id: ev.id, college_id: college.id, registered_by: by,
     name: p.name, email: p.email, phone: p.phone, college: p.college, dept_year: p.dept_year, team_name, members: JSON.stringify(members),
-    points: null, checked_in_at: null, created_at: nowIso() };
+    points: null, checked_in_at: null, created_at: nowIso(), id_check: p.id_check || "" };
   db.registrations.push(reg);
   return reg;
 }
@@ -509,15 +546,17 @@ on("POST", "/api/rep/signup", ({ db, body }) => {
   if (!name) fail(400, "Your name is required");
   if (!EMAIL_RE.test(email)) fail(400, "A valid email is required");
   if (!validPhone(phone)) fail(400, "Phone must be 10 digits");
+  const idc = clean(body.id_check, 40);
+  needIdCheck(db, idc, name, "Your ID");
   if (db.colleges.some((c) => c.cl_email === email || c.acl_email === email)) fail(409, "This email is already registered as CL/ACL. Contact the fest office.");
   let col = db.colleges.find((c) => normName(c.name) === normName(cname));
   const k = role.toLowerCase() as "cl" | "acl";
   if (col && col[`${k}_email`]) fail(409, `The ${role} for ${col.name} is already registered. If this is wrong, contact the fest office.`);
-  if (col) { col[`${k}_name`] = name; col[`${k}_email`] = email; col[`${k}_phone`] = phone; }
+  if (col) { col[`${k}_name`] = name; col[`${k}_email`] = email; col[`${k}_phone`] = phone; col[`${k}_id_check`] = idc; }
   else {
     col = { id: nextId(db, "colleges"), code: cname.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6), name: cname, cl_name: "", cl_email: "", cl_phone: "",
       acl_name: "", acl_email: "", acl_phone: "", active: 1, created_at: nowIso(), college_pin: "", pin_set_at: "" };
-    col[`${k}_name`] = name; col[`${k}_email`] = email; col[`${k}_phone`] = phone;
+    col[`${k}_name`] = name; col[`${k}_email`] = email; col[`${k}_phone`] = phone; col[`${k}_id_check`] = idc;
     db.colleges.push(col);
   }
   if (!col.college_pin) { col.college_pin = newPin(); col.pin_set_at = nowIso(); }
@@ -557,6 +596,60 @@ on("POST", "/api/rep/registrations/:id/resend", ({ db, s, params }) => {
   if (!db.registrations.some((x) => x.id === +params[0] && x.college_id === col.id)) fail(404, "Not found for your college");
   return { ok: true, results: queueConfirmation(db, +params[0]), message: "Automatic email is not set up on this server, so nothing was sent. Use the WhatsApp button instead." };
 });
+
+on("POST", "/api/idcheck", async ({ db, s, body }) => {
+  const name = clean(body.name, 120);
+  if (!name) fail(400, "Type the participant's full name first, then upload the IDs");
+  const g = body.gov as Row | undefined, u = body.uni as Row | undefined;
+  if (!g?.data) fail(400, "Upload your Government ID");
+  if (!u?.data) fail(400, "Upload your University ID");
+  await new Promise((r) => setTimeout(r, 1400)); // the real check takes a few seconds
+  const reasons: string[] = [];
+  const low = name.toLowerCase();
+  if (low.includes("blur")) reasons.push("Government ID: the photo is blurry or unclear.", "Government ID: Image is blurry. Text cannot be read reliably.");
+  const other = low.includes("mismatch") ? name.replace(/mismatch/i, "").trim() + " Kumar" : name;
+  if (low.includes("mismatch")) reasons.push(`Names do not match: "${name}" on the Government ID and "${other}" on the University ID.`);
+  const col = s.rep ? db.colleges.find((c) => c.id === s.rep!.college_id)?.name || "" : clean(body.college, 120);
+  const ck: IdCheckRow = { token: token(), name, context: String(body.role || "Participant"), college: col, status: reasons.length ? "rejected" : "approved", reasons,
+    gov: { name, id_number: "XXXX XXXX " + rand(4, "0123456789"), type: "Aadhaar card" },
+    uni: { name: other, id_number: "UNI-2026-" + rand(4, "0123456789"), type: "College ID card" },
+    files: { gov: await thumb(g), uni: await thumb(u) }, reviewed_by: "", reviewed_at: "", review_note: "", created_at: nowIso() };
+  (db.idchecks ||= []).push(ck);
+  save();
+  return idPublic(ck);
+});
+on("GET", "/api/idcheck/:token", ({ db, params }) => {
+  const ck = (db.idchecks || []).find((x) => x.token === params[0]);
+  if (!ck) fail(404, "ID check not found");
+  return idPublic(ck!);
+});
+on("GET", "/api/admin/verification", ({ db }) => {
+  const checks = new Map((db.idchecks || []).map((c) => [c.token, c]));
+  const used = new Set<string>(), rows: Row[] = [];
+  const add = (x: Row) => { const ck = x.token ? checks.get(String(x.token)) : undefined; if (ck) used.add(ck.token); rows.push({ ...x, prnc_code: "", check: ck ? idAdmin(ck) : null }); };
+  for (const c of [...db.colleges].sort((a, b) => a.name.localeCompare(b.name))) {
+    if (c.cl_email) add({ role: "CL", name: c.cl_name, email: c.cl_email, phone: c.cl_phone, college: c.name, college_id: c.id, token: c.cl_id_check });
+    if (c.acl_email) add({ role: "ACL", name: c.acl_name, email: c.acl_email, phone: c.acl_phone, college: c.name, college_id: c.id, token: c.acl_id_check });
+  }
+  for (const r of db.registrations) {
+    const j = regJoined(db, r);
+    if (j.kind === "pair") continue;
+    const base = { event: j.event_name, ref: r.ref, team: r.team_name, college: r.college, college_id: r.college_id };
+    add({ ...base, role: j.kind === "team" ? "Captain" : "Participant", name: r.name, email: r.email, phone: r.phone, token: r.id_check });
+    for (const m of JSON.parse(r.members || "[]") as Row[]) add({ ...base, role: "Player", name: m.name, email: "", phone: m.phone || "", token: m.id_check });
+  }
+  for (const c of [...checks.values()].reverse()) if (!used.has(c.token)) rows.push({ role: c.context, name: c.name, college: c.college, prnc_code: "", unused: true, check: idAdmin(c) });
+  return { rows };
+}, "admin");
+on("PUT", "/api/admin/idcheck/:token", ({ db, s, body, params }) => {
+  const ck = (db.idchecks || []).find((x) => x.token === params[0]);
+  if (!ck) fail(404, "ID check not found");
+  const st = String(body.status);
+  if (!["approved", "rejected"].includes(st)) fail(400, "Choose Approve or Reject");
+  ck!.status = st; ck!.reviewed_by = s.role === "super" ? "Super Admin (preview)" : "Admin (preview)"; ck!.reviewed_at = nowIso(); ck!.review_note = clean(body.note, 500);
+  save();
+  return { ok: true, check: idAdmin(ck!) };
+}, "admin");
 
 // admin auth
 on("POST", "/api/admin/login", ({ db, s, body }) => {
@@ -643,7 +736,7 @@ on("POST", "/api/admin/colleges/:id/register", ({ db, s, body, params }) => {
   if (!col) fail(404, "College not found or inactive");
   const ev = db.events.find((e) => e.slug === clean(body.event, 60));
   if (!ev) fail(404, "Event not found");
-  const reg = createRegistration(db, ev!, col!, body, `Manual entry by the ${s.role || "admin"} team`);
+  const reg = createRegistration(db, ev!, col!, body, `Manual entry by the ${s.role || "admin"} team`, false);
   queueConfirmation(db, reg.id);
   return { ok: true, ref: reg.ref, message: `Registered for ${ev!.name} under ${col!.name}.` };
 }, "admin");
@@ -883,7 +976,7 @@ export async function previewFetch(method: string, url: string, body?: unknown):
         if (!s.admin) fail(401, "Admin login required");
         if (guard === "super" && s.role !== "super") fail(403, "Super Admin access only");
       }
-      const data = h({ db, s, body: (body as Row) || {}, query: u.searchParams, params: match.slice(1) });
+      const data = await h({ db, s, body: (body as Row) || {}, query: u.searchParams, params: match.slice(1) });
       save();
       const created = method === "POST" && /\/(register|signup|colleges|events|content)$/.test(u.pathname) && !/login/.test(u.pathname);
       return { status: created ? 201 : 200, data };

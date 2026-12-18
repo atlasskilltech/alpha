@@ -19,6 +19,7 @@ import { readSession, sessionCookie, type SessionData } from "./session";
 import { pushSheetTabs, scheduleSheetTabs } from "./sheetTabs";
 import { galleryItems, galleryKind, galleryType, readGalleryLocal, removeGalleryFile, saveGallery, storeGalleryFile } from "./gallery";
 import { isTileSize, type GalleryItem } from "@/lib/gallery";
+import { checkAdmin, checkPublic, decodeDoc, getCheck, readIdFile, runIdCheck } from "./idcheck";
 import { extOf, findTrack, MUSIC_EXT, readLocal, contentType, removeTrack, secureFilename, storeTrack, trackUrl, tracks } from "./music";
 
 // ------------------------------------------------------------------ request context
@@ -119,7 +120,19 @@ function person(d: Row, label: string, collegeName: string) {
   if (!name) throw new RegError(`${label}: name is required`);
   if (!EMAIL_RE.test(email)) throw new RegError(`${label}: a valid email is required`);
   if (!validPhone(phone)) throw new RegError(`${label}: a valid 10-digit phone is required`);
-  return { name, email, phone, college: collegeName, dept_year: clean(d?.dept_year, 60), gender: playerGender(d?.gender) as string };
+  return { name, email, phone, college: collegeName, dept_year: clean(d?.dept_year, 60), gender: playerGender(d?.gender) as string,
+    id_check: clean(d?.id_check, 40) };
+}
+
+/**
+ * Every participant must have uploaded a Government ID and a University ID that passed the check (or are waiting
+ * for the fest office). The check must be for the same name as the one entered.
+ */
+async function needIdCheck(token: unknown, name: string, label: string) {
+  const ck = await getCheck(clean(token, 40));
+  if (!ck) throw new RegError(`${label}: upload the Government ID and University ID and verify them first`);
+  if (ck.status === "rejected") throw new RegError(`${label}: ID verification was rejected. Re-upload clear photos of both IDs.`);
+  if (normName(ck.name) !== normName(name)) throw new RegError(`${label}: the IDs were verified for "${ck.name}". Verify the IDs again for ${name}.`);
 }
 
 const eventBySlug = (slug: string) => one("SELECT * FROM alpha_events WHERE slug=?", [slug]);
@@ -130,6 +143,7 @@ function regPublic(r: Row, notify: Record<number, string> = {}) {
     kind: r.kind ?? null, name: r.name, email: r.email, phone: r.phone, college: r.college, college_id: r.college_id ?? null,
     registered_by: r.registered_by || "", dept_year: r.dept_year, team_name: r.team_name, members: parseMembers(r.members),
     points: r.points, checked_in_at: r.checked_in_at, created_at: r.created_at, notify: notify[r.id] || "", gender: r.gender || "",
+    id_check: r.id_check || "",
   };
 }
 
@@ -176,12 +190,12 @@ export const TABS: [string, string][] = [
   ["dash", "Dashboard"], ["regs", "Registrations"], ["score", "Scoring"], ["scan", "Check-in / QR"],
   ["records", "College Records"], ["colleges", "Colleges & CL/ACL"], ["msgs", "Messages"], ["events", "Events & Window"],
   ["countdown", "Countdown"], ["music", "Music"], ["gallery", "Legacy Gallery"], ["sheet", "Google Sheet"], ["content", "Page Text"], ["prnc", "PRNC"], ["sponsors", "Sponsors"],
-  ["access", "Access"],
+  ["verify", "Verification"], ["access", "Access"],
 ];
 const ALL_TABS = TABS.map(([k]) => k);
 export const DEFAULT_TABS: Record<string, string[]> = {
   super: ALL_TABS,
-  dept: ["dash", "regs", "score", "scan", "records", "colleges", "events"],
+  dept: ["dash", "regs", "score", "scan", "records", "colleges", "events", "verify"],
   rep: [],
 };
 const ROLE_LABEL: Record<string, string> = { super: "Super Admin", dept: "Admin", rep: "CL / ACL" };
@@ -354,6 +368,8 @@ on("POST", "/api/rep/signup", async (c) => {
   if (!name) return json({ error: "Your name is required" }, 400);
   if (!EMAIL_RE.test(email)) return json({ error: "A valid email is required" }, 400);
   if (!validPhone(phone)) return json({ error: "Phone must be 10 digits" }, 400);
+  const idc = clean(d.id_check, 40);
+  try { await needIdCheck(idc, name, "Your ID"); } catch (e) { const x = regErr(e); if (x) return x; throw e; }
   if (await one("SELECT 1 FROM alpha_colleges WHERE cl_email=? OR acl_email=?", [email, email])) {
     return json({ error: "This email is already registered as CL/ACL. Contact the fest office." }, 409);
   }
@@ -364,12 +380,12 @@ on("POST", "/api/rep/signup", async (c) => {
   }
   let collegeId: number;
   if (col) {
-    await run(`UPDATE alpha_colleges SET ${r}_name=?, ${r}_email=?, ${r}_phone=? WHERE id=?`, [name, email, phone, col.id]);
+    await run(`UPDATE alpha_colleges SET ${r}_name=?, ${r}_email=?, ${r}_phone=?, ${r}_id_check=? WHERE id=?`, [name, email, phone, idc, col.id]);
     collegeId = col.id;
   } else {
-    const [cl, acl] = role === "CL" ? [[name, email, phone], ["", "", ""]] : [["", "", ""], [name, email, phone]];
-    collegeId = (await run(`INSERT INTO alpha_colleges (code,name,cl_name,cl_email,cl_phone,acl_name,acl_email,acl_phone,college_pin_hash,active,created_at)
-      VALUES (?,?,?,?,?,?,?,?, '', 1, ?)`, [await collegeCodeFor(cname), cname, ...cl, ...acl, nowIso()])).id;
+    const [cl, acl] = role === "CL" ? [[name, email, phone, idc], ["", "", "", ""]] : [["", "", "", ""], [name, email, phone, idc]];
+    collegeId = (await run(`INSERT INTO alpha_colleges (code,name,cl_name,cl_email,cl_phone,cl_id_check,acl_name,acl_email,acl_phone,acl_id_check,college_pin_hash,active,created_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?, '', 1, ?)`, [await collegeCodeFor(cname), cname, ...cl, ...acl, nowIso()])).id;
   }
   await ensureCollegePin(collegeId);
   const saved = await one("SELECT * FROM alpha_colleges WHERE id=?", [collegeId]);
@@ -398,13 +414,13 @@ on("GET", "/api/rep/registrations", rep(async (_c, col) => {
   return json(rows.map((r) => regPublic(r, nm)));
 }));
 
-type Prepared = { p: { name: string; email: string; phone: string; college: string; dept_year: string; gender: string }; teamName: string; members: Row[] };
+type Prepared = { p: { name: string; email: string; phone: string; college: string; dept_year: string; gender: string; id_check?: string }; teamName: string; members: Row[] };
 
 /**
  * Checks one registration (event open, room left, the people's details, no double entry) without saving it.
  * exceptId: the registration being edited (it does not count against itself). extra: entries about to be added too.
  */
-async function prepareRegistration(ev: Row, college: Row, d: Row, opts: { exceptId?: number; extra?: number } = {}): Promise<Prepared> {
+async function prepareRegistration(ev: Row, college: Row, d: Row, opts: { exceptId?: number; extra?: number; ids?: boolean } = {}): Promise<Prepared> {
   const except = opts.exceptId || 0;
   if (!ev.reg_open) throw new RegError(`Registration for ${ev.name} is not open yet (${STATUS_LABELS[ev.reg_status] || "Coming Soon"})`, 403);
   if (ev.capacity && Number((await one("SELECT COUNT(*) n FROM alpha_registrations WHERE event_id=? AND id<>?", [ev.id, except]))!.n) + (opts.extra || 0) >= ev.capacity) {
@@ -423,7 +439,7 @@ async function prepareRegistration(ev: Row, college: Row, d: Row, opts: { except
       if (!nm) continue;
       const ph = cleanPhone(m?.phone);
       if (ph && !validPhone(ph)) throw new RegError(`${nm}: phone must be 10 digits`);
-      members.push({ name: nm, phone: ph, gender: playerGender(m?.gender) });
+      members.push({ name: nm, phone: ph, gender: playerGender(m?.gender), id_check: clean(m?.id_check, 40) });
     }
     const total = members.length + 1;
     if (!(ev.team_min <= total && total <= ev.team_max)) {
@@ -436,8 +452,8 @@ async function prepareRegistration(ev: Row, college: Row, d: Row, opts: { except
     if (await one("SELECT 1 FROM alpha_registrations WHERE event_id=? AND college_id=? AND id<>?", [ev.id, college.id, except])) {
       throw new RegError(`${cname} is already registered for ${ev.name}`, 409);
     }
-    const cl = { name: college.cl_name, email: college.cl_email, phone: college.cl_phone };
-    const acl = { name: college.acl_name, email: college.acl_email, phone: college.acl_phone };
+    const cl = { name: college.cl_name, email: college.cl_email, phone: college.cl_phone, id_check: college.cl_id_check || "" };
+    const acl = { name: college.acl_name, email: college.acl_email, phone: college.acl_phone, id_check: college.acl_id_check || "" };
     p = { ...cl, college: cname, dept_year: "CL", gender: "" };
     members = [{ ...cl, role: "CL" }, { ...acl, role: "ACL" }];
   }
@@ -455,7 +471,11 @@ async function prepareRegistration(ev: Row, college: Row, d: Row, opts: { except
     let gs: string[];
     try { gs = checkGenders(ev, [p.gender, ...members.map((m) => m.gender)]); } catch (e) { throw new RegError((e as Error).message); }
     p.gender = gs[0];
-    members = members.map((m, i) => (gs[i + 1] ? { ...m, gender: gs[i + 1] } : { name: m.name, phone: m.phone }));
+    members = members.map((m, i) => (gs[i + 1] ? { ...m, gender: gs[i + 1] } : { name: m.name, phone: m.phone, id_check: m.id_check || "" }));
+    if (opts.ids) {
+      await needIdCheck(p.id_check, p.name, ev.kind === "team" ? "Captain" : "Participant");
+      for (const m of members) await needIdCheck(m.id_check, m.name, m.name);
+    }
   }
   return { p, teamName, members };
 }
@@ -480,15 +500,15 @@ async function checkExclusive(ev: Row, tag: string, p: Prepared["p"], members: R
 
 async function insertRegistration(ev: Row, college: Row, { p, teamName, members }: Prepared, by: string) {
   const ref = await newRef(), token = tokenUrlsafe(18);
-  const { id } = await run(`INSERT INTO alpha_registrations (ref,token,event_id,college_id,registered_by,name,email,phone,college,dept_year,team_name,members,created_at,gender)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-  [ref, token, ev.id, college.id, by, p.name, p.email, p.phone, p.college, p.dept_year, teamName, JSON.stringify(members), nowIso(), p.gender || ""]);
+  const { id } = await run(`INSERT INTO alpha_registrations (ref,token,event_id,college_id,registered_by,name,email,phone,college,dept_year,team_name,members,created_at,gender,id_check)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  [ref, token, ev.id, college.id, by, p.name, p.email, p.phone, p.college, p.dept_year, teamName, JSON.stringify(members), nowIso(), p.gender || "", p.id_check || ""]);
   return { id, ref, token };
 }
 
 /** Shared by the CL/ACL portal and the admin. Returns the new registration's id, ref and token. */
-async function createRegistration(ev: Row, college: Row, d: Row, by: string) {
-  return insertRegistration(ev, college, await prepareRegistration(ev, college, d), by);
+async function createRegistration(ev: Row, college: Row, d: Row, by: string, ids = true) {
+  return insertRegistration(ev, college, await prepareRegistration(ev, college, d, { ids }), by);
 }
 
 on("POST", "/api/rep/register", rep(async (c, col, r) => {
@@ -538,12 +558,12 @@ on("POST", "/api/rep/registrations/:id/resend", rep(async (c, col) => {
 // change or remove what they submitted. CL / ACL work as before.
 const prncNorm = (s: unknown) => String(s ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
-async function prncCodeFor(collegeName: string) {
-  const letters = (collegeName.toUpperCase().replace(/[^A-Z]/g, "") + "XXX").slice(0, 3);
-  for (;;) {
-    const code = `ALPHA-${letters}-${String(randomInt(1000, 10000))}`;
-    if (!(await one("SELECT 1 FROM alpha_prnc WHERE code=?", [code]))) return code;
-  }
+/** A PRNC Code: 3 digits, 000 to 999, picked at random among the unused ones. */
+async function prncCode() {
+  const used = new Set((await q("SELECT code FROM alpha_prnc")).map((r) => String(r.code)));
+  const free = Array.from({ length: 1000 }, (_, i) => String(i).padStart(3, "0")).filter((x) => !used.has(x));
+  if (!free.length) throw new RegError("No PRNC Code is free. Contact the fest office.", 409);
+  return free[randomInt(free.length)];
 }
 
 /** How many people an entry brings: 1 for solo, captain + players for a team, CL + ACL for a pair. */
@@ -594,6 +614,8 @@ on("POST", "/api/prnc/signup", async (c) => {
   if (!name) return json({ error: "Your full name is required" }, 400);
   if (!EMAIL_RE.test(email)) return json({ error: "A valid email is required" }, 400);
   if (!validPhone(phone)) return json({ error: "Phone must be 10 digits" }, 400);
+  const idc = clean(d.id_check, 40);
+  try { await needIdCheck(idc, name, "Your ID"); } catch (e) { const x = regErr(e); if (x) return x; throw e; }
   if (await one("SELECT 1 FROM alpha_prnc WHERE email=?", [email])) {
     return json({ error: "This email is already registered as a PRNC. Log in with your PRNC Code, or use \"Forgot your code?\"." }, 409);
   }
@@ -605,12 +627,13 @@ on("POST", "/api/prnc/signup", async (c) => {
   hit(key);
   const collegeId = col ? col.id : (await run(`INSERT INTO alpha_colleges (code,name,college_pin_hash,active,created_at) VALUES (?,?, '', 1, ?)`,
     [await collegeCodeFor(cname), cname, nowIso()])).id;
-  const code = await prncCodeFor(cname);
-  let id: number;
+  let id: number, code: string;
   try {
-    id = (await run(`INSERT INTO alpha_prnc (college_id,code,name,email,phone,city,active,created_at) VALUES (?,?,?,?,?,?,1,?)`,
-      [collegeId, code, name, email, phone, city, nowIso()])).id;
+    code = await prncCode();
+    id = (await run(`INSERT INTO alpha_prnc (college_id,code,name,email,phone,city,active,created_at,id_check) VALUES (?,?,?,?,?,?,1,?,?)`,
+      [collegeId, code, name, email, phone, city, nowIso(), idc])).id;
   } catch (e) {
+    if (e instanceof RegError) return json({ error: e.message }, e.code);
     if ((e as { code?: string }).code === "ER_DUP_ENTRY") return json({ error: "This college or email already has a PRNC. Contact the fest office." }, 409);
     throw e;
   }
@@ -678,7 +701,7 @@ function draftPublic(d: Row) {
     people: peopleIn(d.kind, data.members || []), created_at: d.created_at };
 }
 const toData = (prep: Prepared) => ({
-  participant: { name: prep.p.name, email: prep.p.email, phone: prep.p.phone, dept_year: prep.p.dept_year, gender: prep.p.gender },
+  participant: { name: prep.p.name, email: prep.p.email, phone: prep.p.phone, dept_year: prep.p.dept_year, gender: prep.p.gender, id_check: prep.p.id_check || "" },
   team_name: prep.teamName, members: prep.members,
 });
 
@@ -688,7 +711,7 @@ async function prepareDraft(col: Row, pr: Row, d: Row, exceptDraft = 0) {
   if (!ev || ev.archived) throw new RegError("Event not found", 404);
   if (ev.kind === "pair") throw new RegError(`${ev.name} is registered by the CL / ACL, not here.`, 400);
   const others = (await q("SELECT * FROM alpha_prnc_drafts WHERE prnc_id=? AND event_id=? AND id<>?", [pr.id, ev.id, exceptDraft]));
-  const prep = await prepareRegistration(ev, col, d, { extra: others.length });
+  const prep = await prepareRegistration(ev, col, d, { extra: others.length, ids: true });
   if (others.some((x) => String(parseData(x.data).participant?.email || "").toLowerCase() === prep.p.email)) {
     throw new RegError(`${prep.p.email} is already in your review list for ${ev.name}`, 409);
   }
@@ -738,7 +761,7 @@ on("POST", "/api/prnc/submit", prnc(async (c, pr, col) => {
     const ev = await one("SELECT * FROM alpha_events WHERE id=?", [dr.event_id]);
     try {
       if (!ev || ev.archived) throw new RegError("This event no longer exists. Remove this entry.");
-      const prep = await prepareRegistration(ev, col, parseData(dr.data), { extra: perEvent.get(ev.id) || 0 });
+      const prep = await prepareRegistration(ev, col, parseData(dr.data), { extra: perEvent.get(ev.id) || 0, ids: true });
       const k = `${ev.id}|${prep.p.email}`;
       if (seen.has(k)) throw new RegError(`${prep.p.email} is entered twice for ${ev.name}`, 409);
       seen.add(k); perEvent.set(ev.id, (perEvent.get(ev.id) || 0) + 1);
@@ -789,11 +812,11 @@ on("PUT", "/api/prnc/registrations/:id", prnc(async (c, pr, col) => {
   if (ev.kind === "pair") return json({ error: "This entry is managed by the CL / ACL." }, 403);
   if (!ev.reg_open) return json({ error: "Registration is closed, so this entry can't be changed. Ask the fest office." }, 403);
   let prep: Prepared;
-  try { prep = await prepareRegistration(ev, col, await c.body(), { exceptId: id }); } catch (e) { const x = regErr(e); if (x) return x; throw e; }
+  try { prep = await prepareRegistration(ev, col, await c.body(), { exceptId: id, ids: true }); } catch (e) { const x = regErr(e); if (x) return x; throw e; }
   const newPerson = prep.p.email !== r.email || normName(prep.p.name) !== normName(r.name);
   const token = newPerson ? tokenUrlsafe(18) : r.token;
-  await run(`UPDATE alpha_registrations SET token=?, name=?, email=?, phone=?, dept_year=?, team_name=?, members=?, gender=? WHERE id=?`,
-    [token, prep.p.name, prep.p.email, prep.p.phone, prep.p.dept_year, prep.teamName, JSON.stringify(prep.members), prep.p.gender || "", id]);
+  await run(`UPDATE alpha_registrations SET token=?, name=?, email=?, phone=?, dept_year=?, team_name=?, members=?, gender=?, id_check=? WHERE id=?`,
+    [token, prep.p.name, prep.p.email, prep.p.phone, prep.p.dept_year, prep.teamName, JSON.stringify(prep.members), prep.p.gender || "", prep.p.id_check || "", id]);
   if (newPerson) await queueConfirmation(id);
   await pushRegistration(id);
   return json({ ok: true, new_pass: newPerson, message: newPerson
@@ -849,6 +872,84 @@ on("POST", "/api/admin/prnc/:id/send-code", tab("prnc")(async (c) => {
   if (!pr || !col) return json({ error: "PRNC not found" }, 404);
   if (!(await sendPrncCode(pr, col, true))) return json({ error: "SENDGRID_API_KEY is not set on the server, so no email can be sent." }, 503);
   return json({ ok: true, message: `PRNC Code is being emailed to ${pr.email}.` });
+}));
+
+// ------------------------------------------------------------------ ID verification (Government ID + University ID)
+// The participant's browser uploads both files with the name typed in the form and gets Approved / Rejected (with
+// reasons) or Pending (checked by the fest office). The token it gets back goes with the registration; the server
+// refuses a registration without a passing check. See src/server/idcheck.ts.
+on("POST", "/api/idcheck", async (c) => {
+  const signedIn = Boolean(c.s.rep || c.s.prnc || (await who(c)));
+  const key = "idcheck:" + (c.s.rep ? `rep${c.s.rep.college_id}` : c.s.prnc ? `prnc${c.s.prnc.id}` : c.ip);
+  if (throttled(key, signedIn ? 300 : 20, 3600)) return json({ error: "Too many ID uploads. Try again in a while." }, 429);
+  const d = await c.body();
+  const name = clean(d.name, 120);
+  if (!name) return json({ error: "Type the participant's full name first, then upload the IDs" }, 400);
+  const gov = decodeDoc(d.gov, "Government ID"), uni = decodeDoc(d.uni, "University ID");
+  if (typeof gov === "string") return json({ error: gov }, 400);
+  if (typeof uni === "string") return json({ error: uni }, 400);
+  hit(key);
+  let college = clean(d.college, 120);
+  if (c.s.rep) college = (await one("SELECT name FROM alpha_colleges WHERE id=?", [c.s.rep.college_id]))?.name || college;
+  if (c.s.prnc) college = (await one("SELECT c.name FROM alpha_prnc p JOIN alpha_colleges c ON c.id=p.college_id WHERE p.id=?", [c.s.prnc.id]))?.name || college;
+  const context = ["CL", "ACL", "PRNC", "Captain", "Participant", "Player"].includes(String(d.role)) ? String(d.role) : "Participant";
+  return json(await runIdCheck({ name, context, college, ip: c.ip, gov, uni }), 201);
+});
+
+on("GET", "/api/idcheck/:token", async (c) => {
+  const ck = await getCheck(c.p.token);
+  return ck ? json(checkPublic(ck)) : json({ error: "ID check not found" }, 404);
+});
+
+/** Everyone who takes part (CL, ACL, PRNC, each player) with their ID check, plus uploads not used yet. */
+on("GET", "/api/admin/verification", tab("verify")(async () => {
+  const checks = new Map((await q("SELECT * FROM alpha_id_checks ORDER BY id DESC")).map((r) => [r.token, r]));
+  const codes = new Map((await q("SELECT college_id, code FROM alpha_prnc")).map((r) => [r.college_id, r.code]));
+  const used = new Set<string>();
+  const rows: Row[] = [];
+  const add = (x: Row) => {
+    const ck = x.token ? checks.get(x.token) : null;
+    if (ck) used.add(ck.token);
+    rows.push({ ...x, prnc_code: x.college_id ? codes.get(x.college_id) || "" : "", check: ck ? checkAdmin(ck) : null });
+  };
+  for (const col of await q("SELECT * FROM alpha_colleges ORDER BY name")) {
+    if (col.cl_email) add({ role: "CL", name: col.cl_name, email: col.cl_email, phone: col.cl_phone, college: col.name, college_id: col.id, token: col.cl_id_check });
+    if (col.acl_email) add({ role: "ACL", name: col.acl_name, email: col.acl_email, phone: col.acl_phone, college: col.name, college_id: col.id, token: col.acl_id_check });
+  }
+  for (const pr of await q("SELECT p.*, c.name AS college_name FROM alpha_prnc p JOIN alpha_colleges c ON c.id=p.college_id ORDER BY c.name")) {
+    add({ role: "PRNC", name: pr.name, email: pr.email, phone: pr.phone, college: pr.college_name, college_id: pr.college_id, token: pr.id_check });
+  }
+  for (const r of await q(REG_SQL + " WHERE e.kind<>'pair' ORDER BY e.sort, r.created_at")) {
+    const base = { event: r.event_name, ref: r.ref, team: r.team_name || "", college: r.college, college_id: r.college_id };
+    add({ ...base, role: r.kind === "team" ? "Captain" : "Participant", name: r.name, email: r.email, phone: r.phone, token: r.id_check });
+    for (const m of parseMembers(r.members)) add({ ...base, role: "Player", name: m.name || "", email: "", phone: m.phone || "", token: m.id_check || "" });
+  }
+  for (const ck of checks.values()) {
+    if (!used.has(ck.token)) rows.push({ role: ck.context || "", name: ck.name, email: "", phone: "", college: ck.college || "", college_id: null,
+      prnc_code: "", unused: true, check: checkAdmin(ck) });
+  }
+  return json({ rows });
+}));
+
+on("PUT", "/api/admin/idcheck/:token", tab("verify")(async (c) => {
+  const ck = await getCheck(c.p.token);
+  if (!ck) return json({ error: "ID check not found" }, 404);
+  const d = await c.body();
+  const status = String(d.status);
+  if (!["approved", "rejected"].includes(status)) return json({ error: "Choose Approve or Reject" }, 400);
+  const w = await who(c);
+  await run("UPDATE alpha_id_checks SET status=?, reviewed_by=?, reviewed_at=?, review_note=? WHERE id=?",
+    [status, w?.email || "Admin Department", nowIso(), clean(d.note, 500) || null, ck.id]);
+  return json({ ok: true, check: checkAdmin((await getCheck(ck.token))!) });
+}));
+
+on("GET", "/api/admin/idcheck/:token/:which", tab("verify")(async (c) => {
+  const ck = await getCheck(c.p.token);
+  const which = c.p.which === "uni" ? "uni" : c.p.which === "gov" ? "gov" : null;
+  const f = ck && which ? await readIdFile(ck, which) : null;
+  if (!f) return json({ error: "File not found" }, 404);
+  return new Response(new Uint8Array(f.data), { headers: { "Content-Type": f.type, "Cache-Control": "private, no-store",
+    "Content-Disposition": "inline", "X-Content-Type-Options": "nosniff" } });
 }));
 
 // ------------------------------------------------------------------ admin login
@@ -971,7 +1072,8 @@ on("GET", "/api/admin/registrations", admin(async (c) => {
   if (col) { sql += " AND r.college_id=?"; args.push(Number(col)); }
   sql += " ORDER BY r.created_at DESC, r.id DESC";
   const nm = await notifyMap();
-  let rows = (await q(sql, args)).map((r) => regPublic(r, nm));
+  const codes = new Map((await q("SELECT college_id, code FROM alpha_prnc")).map((r) => [r.college_id, r.code]));
+  let rows = (await q(sql, args)).map((r) => ({ ...regPublic(r, nm), prnc_code: (r.college_id && codes.get(r.college_id)) || "" }));
   if (qs) rows = rows.filter((r) => [r.ref, r.name, r.email, r.phone, r.college, r.team_name, r.event].map((v) => String(v ?? "")).join(" ").toLowerCase().includes(qs));
   return json(rows);
 }));
@@ -1098,7 +1200,7 @@ on("POST", "/api/admin/colleges/:id/register", tab("colleges")(async (c) => {
   const ev = await eventBySlug(clean(d.event, 60));
   if (!ev) return json({ error: "Event not found" }, 404);
   let reg;
-  try { reg = await createRegistration(ev, col, d, `Manual entry by ${(await who(c))?.email || "the Admin Department"}`); } catch (e) {
+  try { reg = await createRegistration(ev, col, d, `Manual entry by ${(await who(c))?.email || "the Admin Department"}`, false); } catch (e) {
     if (e instanceof RegError) return json({ error: e.message }, e.code);
     throw e;
   }
@@ -1160,6 +1262,7 @@ on("GET", "/api/admin/college-records", tab("records")(async () => {
       ...members.map((m) => ({ name: m.name || "", role: "Player", email: m.email || "", phone: m.phone || "" }))];
   };
   const out = [];
+  const codes = new Map((await q("SELECT college_id, code FROM alpha_prnc")).map((r) => [r.college_id, r.code]));
   for (const c of await q("SELECT * FROM alpha_colleges ORDER BY name")) {
     const mine = regs.filter((r) => r.college_id === c.id);
     const events = new Map<number, Row>();
@@ -1171,7 +1274,7 @@ on("GET", "/api/admin/college-records", tab("records")(async () => {
     }
     const evList = [...events.values()].map((ev) => ({ ...ev, teams: ev.entries.length,
       participants: ev.entries.reduce((s: number, e: Row) => s + e.count, 0) }));
-    out.push({ id: c.id, name: c.name, active: Boolean(c.active),
+    out.push({ id: c.id, name: c.name, active: Boolean(c.active), prnc_code: codes.get(c.id) || "",
       cl: { name: c.cl_name, email: c.cl_email, phone: c.cl_phone },
       acl: { name: c.acl_name, email: c.acl_email, phone: c.acl_phone },
       events_count: evList.length, teams_count: mine.length,

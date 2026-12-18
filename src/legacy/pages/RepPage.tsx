@@ -48,6 +48,7 @@ export default function RepPage() {
                 <div className="field"><label>Full name *</label><input id="sName" required /></div>
                 <div className="field"><label>Email *</label><input id="sEmail" type="email" autoComplete="email" required /></div>
                 <div className="field"><label>Phone (10 digits) *</label><input id="sPhone" inputMode="tel" required /></div>
+                <div id="sIdv"></div>
                 <div id="signupMsg"></div>
                 <button className="btn btn-primary" style={{ width: "100%" }} type="submit" id="signupBtn">Register my college</button>
               </form>
