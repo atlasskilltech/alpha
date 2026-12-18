@@ -1054,3 +1054,14 @@ table.data{overflow-wrap:normal}
 .cat-pick select{font-size:1rem;font-weight:700;border-color:rgba(0,229,255,.45)}
 #formWrap .pr-note{margin:0 0 16px;padding:12px 14px;border-left:3px solid var(--warn);background:rgba(255,192,77,.07);border-radius:0 12px 12px 0;font-size:.88rem;color:#ffe2a8}
 #formWrap fieldset.person{border:0;padding:0;margin:0;min-width:0}
+
+/* admin dashboard: capacity tracker */
+.cap-track{min-width:150px}
+.cap-nums{display:flex;justify-content:space-between;gap:10px;font-size:.9rem;margin-bottom:6px}
+.cap-nums span{color:var(--muted,#8b97b0);font-size:.78rem}
+.cap-bar{height:7px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+.cap-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#00e5ff,#2f7bff)}
+.cap-track.near .cap-bar i{background:linear-gradient(90deg,#ffc04d,#ff8a3d)}
+.cap-track.near .cap-nums span{color:#ffc04d}
+.cap-track.full .cap-bar i{background:#ff4d6d}
+.cap-track.full .cap-nums span{color:#ff6b85;font-weight:700}

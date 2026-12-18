@@ -563,7 +563,7 @@ on("GET", "/api/admin/stats", ({ db }) => ({
   unique_people: new Set(db.registrations.map((r) => r.email)).size,
   checked_in: db.registrations.filter((r) => r.checked_in_at).length,
   colleges: db.colleges.length,
-  events: eventsPublic(db).map((e) => ({ id: e.id, name: e.name, slug: e.slug, reg_open: e.reg_open, status: e.status, kind: e.kind,
+  events: eventsPublic(db).map((e) => ({ id: e.id, name: e.name, slug: e.slug, description: e.description, reg_open: e.reg_open, reg_status: e.reg_status, status: e.status, kind: e.kind, capacity: e.capacity,
     registered: e.registered, checked_in: db.registrations.filter((r) => r.event_id === e.id && r.checked_in_at).length })),
   sheet_webhook: db.settings.sheet_webhook || "", sheet_last_status: db.settings.sheet_last_status || "Not synced yet",
 }), "admin");

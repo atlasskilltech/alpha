@@ -66,7 +66,7 @@ export function AdminPage() {
 
           <section className="tab" id="tab-dash" style={{ padding: 0 }}>
             <div className="stats" id="stats"></div>
-            <div className="card tbl-wrap" style={{ padding: 18 }}><table className="data" style={{ minWidth: 560 }}><thead><tr><th>Event</th><th>Registrations</th><th>Checked in</th><th>Status</th><th>Registration</th></tr></thead><tbody id="evStats"></tbody></table></div>
+            <div className="card tbl-wrap" style={{ padding: 18 }}><table className="data" style={{ minWidth: 720 }}><thead><tr><th>Event</th><th>Capacity tracker</th><th>Registrations</th><th>Checked in</th><th>Status</th><th>Registration</th></tr></thead><tbody id="evStats"></tbody></table></div>
           </section>
 
           <section className="tab hidden" id="tab-regs" style={{ padding: 0 }}>

@@ -918,7 +918,7 @@ on("GET", "/api/admin/me", async (c) => {
 // ------------------------------------------------------------------ admin: dashboard & registrations
 on("GET", "/api/admin/stats", admin(async () => {
   const n = async (sql: string) => Number((await one(sql))!.n);
-  const perEvent = await q(`SELECT e.id, e.name, e.slug, e.reg_open, e.status, e.kind, COUNT(r.id) registered,
+  const perEvent = await q(`SELECT e.id, e.name, e.slug, e.description, e.reg_open, e.reg_status, e.status, e.kind, e.capacity, COUNT(r.id) registered,
       SUM(CASE WHEN r.checked_in_at IS NOT NULL THEN 1 ELSE 0 END) checked_in
       FROM alpha_events e LEFT JOIN alpha_registrations r ON r.event_id = e.id AND e.archived=0 WHERE e.archived=0
       GROUP BY e.id ORDER BY e.sort, e.id`);

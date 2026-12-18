@@ -264,14 +264,25 @@ export function initAdmin(scope: Scope) {
   }
 
   // ---------- dashboard
+  /** Capacity tracker: how many of the event cap are filled (entries; a team counts as one). */
+  function capTracker(e: any) {
+    const n = Number(e.registered) || 0, cap = Number(e.capacity) || 0;
+    if (!cap) return `<div class="cap-track"><b>${n}</b> <span class="muted">/ no limit</span></div>`;
+    const pct = Math.min(100, Math.round((100 * n) / cap)), left = Math.max(0, cap - n);
+    const cls = n >= cap ? "full" : pct >= 80 ? "near" : "";
+    return `<div class="cap-track ${cls}"><div class="cap-nums"><b>${n} / ${cap}</b><span>${n >= cap ? "Full" : `${left} left`}</span></div>
+      <div class="cap-bar" role="progressbar" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="${cap}"><i style="width:${pct}%"></i></div></div>`;
+  }
+  const REG_LABEL: Record<string, [string, string]> = { open: ["open", "Open"], coming_soon: ["soon", "Coming Soon"], closed: ["closed", "Closed"], hidden: ["", "Hidden"] };
+  const regPill = (e: any) => { const [c, l] = REG_LABEL[e.reg_status] || (e.reg_open ? REG_LABEL.open : REG_LABEL.closed); return `<span class="pill ${c}">${l}</span>`; };
   async function loadDash() {
     const s = await api("/api/admin/stats");
     if (!alive) return;
     $("#stats").innerHTML = ([["Registrations", s.total_registrations], ["Unique people", s.unique_people],
       ["Checked in", s.checked_in], ["Colleges", s.colleges]] as [string, number][])
       .map(([l, v]) => `<div class="card stat"><b>${v}</b><span>${l}</span></div>`).join("");
-    $("#evStats").innerHTML = s.events.map((e: any) => `<tr><td><b>${esc(e.name)}</b></td><td>${e.registered}</td>
-      <td>${e.checked_in || 0}</td><td>${e.status}</td><td>${e.reg_open ? '<span class="pill open">Open</span>' : '<span class="pill closed">Closed</span>'}</td></tr>`).join("");
+    $("#evStats").innerHTML = s.events.map((e: any) => `<tr><td><b>${esc(e.name)}</b>${e.description && e.slug !== "cl-meet" ? `<div class="muted" style="font-size:.78rem">${esc(e.description)}</div>` : ""}</td>
+      <td>${capTracker(e)}</td><td>${e.registered}</td><td>${e.checked_in || 0}</td><td>${esc(e.status)}</td><td>${regPill(e)}</td></tr>`).join("");
   }
 
   // ---------- registrations
