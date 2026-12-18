@@ -90,7 +90,7 @@ export function initRep(scope: Scope) {
     <article class="card ev" style="${e.reg_open ? "" : "opacity:.55"}">
       <div class="ev-top"><span class="pill">${esc(e.category)}</span>${statusPill(e)}</div>
       <h3>${esc(e.name)}</h3>
-      
+      ${e.description && !e.is_clmeet ? `<p class="ev-sport">${esc(e.description)}</p>` : ""}
       <div class="ev-meta"><span class="pill">${esc(kindLabel(e))}</span></div>
       ${tagsHtml(e)}
       <div style="display:flex;gap:8px;flex-wrap:wrap">${rulesButton(e)}<button class="btn ${e.reg_open ? "btn-primary" : "btn-ghost"}" data-open="${e.slug}" ${e.reg_open ? "" : "disabled"}>${e.reg_open ? "Register" : esc(e.status_label || "Coming Soon")}</button></div>
@@ -165,7 +165,7 @@ export function initRep(scope: Scope) {
     wrap.innerHTML = `
     <div class="eyebrow">Registering for</div>
     <h2 style="font-size:2.6rem;margin:6px 0 4px">${esc(ev.name)}</h2>
-    <p class="muted" style="margin-bottom:${gNote || ev.one_per_college ? 8 : 18}px">${esc(kindLabel(ev))} · College: <b style="color:#fff">${esc(ME.college)}</b></p>
+    <p class="muted" style="margin-bottom:${gNote || ev.one_per_college ? 8 : 18}px">${ev.description && ev.slug !== "cl-meet" ? `${esc(ev.description)} · ` : ""}${esc(kindLabel(ev))} · College: <b style="color:#fff">${esc(ME.college)}</b></p>
     ${gNote || ev.one_per_college ? `<p class="muted" style="margin-bottom:18px;color:#bfeaff">${esc([gNote, ev.one_per_college ? `Only one ${ev.kind === "team" ? "team" : "entry"} per college.` : ""].filter(Boolean).join(" "))}</p>` : ""}
     <form id="regForm" novalidate>${body}
       <div id="err"></div>

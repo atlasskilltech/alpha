@@ -6,7 +6,8 @@
  * Set NEXT_PUBLIC_API_BASE to send requests to the real server instead (see src/lib/api.ts).
  */
 import type { EventKind, RegStatus } from "../types";
-import { checkGenders, cleanRules, genderOf } from "../eventRules";
+import { checkGenders } from "../eventRules";
+import { EVENT_CATALOG, catalogEvent } from "../eventCatalog";
 
 type Row = Record<string, unknown>;
 
@@ -51,25 +52,8 @@ const KEY = "alpha.preview.db.v2";
 const SKEY = "alpha.preview.session.v1";
 export const FEST_NAME = "ALPHA Sports Fest";
 const SUPER_PASSWORD = "alpha@admin";
-const STATUS_LABELS: Record<string, string> = { coming_soon: "Coming Soon", open: "Registration Open", closed: "Registration Closed" };
+const STATUS_LABELS: Record<string, string> = { hidden: "Hidden", coming_soon: "Coming Soon", open: "Registration Open", closed: "Registration Closed" };
 
-const SEED_EVENTS: [string, string, string, EventKind, number, number, string, string][] = [
-  ["table-tennis", "Table Tennis", "Indoor", "individual", 1, 1, "Singles knockout. Fast hands win.", "Indoor Sports"],
-  ["f1-simulator", "F1 Simulator", "Indoor", "individual", 1, 1, "Timed laps on the simulator. Best lap wins.", "Indoor Sports"],
-  ["fifa", "FIFA", "Indoor", "individual", 1, 1, "Knockout matches on the console.", "Indoor Sports"],
-  ["valorant", "Valorant", "Indoor", "team", 5, 6, "5 players, plus 1 substitute. Standard 5v5 competitive format.", "Indoor Sports"],
-  ["bgmi", "BGMI", "Indoor", "team", 4, 5, "4 players, plus 1 substitute. Squad format.", "Indoor Sports"],
-  ["pool", "Pool", "Indoor", "individual", 1, 1, "Singles knockout.", "Indoor Sports"],
-  ["laser-tag", "Laser Tag", "Indoor", "team", 4, 6, "4 to 6 players. Team match.", "Indoor Sports"],
-  ["vr-arcade", "VR Arcade", "Indoor", "individual", 1, 1, "Individual VR challenges. Highest score wins.", "Indoor Sports"],
-  ["football", "Football", "Outdoor", "team", 7, 11, "Turf battle. Squad of 7 to 11 players.", "Outdoor Sports"],
-  ["cricket", "Cricket", "Outdoor", "team", 11, 15, "Box cricket league. Squad of 11 to 15.", "Outdoor Sports"],
-  ["pickleball", "Pickleball", "Outdoor", "team", 2, 2, "Doubles format. Register as a pair.", "Outdoor Sports"],
-  ["basketball", "Basketball", "Outdoor", "team", 5, 7, "Full-court 5-on-5 with substitutes.", "Outdoor Sports"],
-  ["badminton", "Badminton", "Outdoor", "individual", 1, 1, "Singles draw across all brackets.", "Outdoor Sports"],
-  ["1v1", "1v1", "Outdoor", "individual", 1, 1, "One-on-one knockout.", "Outdoor Sports"],
-  ["spikeball", "Spikeball", "Outdoor", "team", 2, 2, "2 players per team. Team knockout.", "Outdoor Sports"],
-];
 
 export const SECTIONS: [string, string][] = [
   ["hero", "Home: under the title"],
@@ -112,11 +96,7 @@ function seed(): DB {
   const id = (t: string) => (db.seq[t] = (db.seq[t] || 0) + 1);
   // Same as the live site today: every event is "Coming Soon" until the admin opens registration
   // (Admin → Events, or the registration window). Descriptions are added later by the organisers.
-  SEED_EVENTS.forEach(([slug, name, category, kind, tmin, tmax, , group], i) => {
-    db.events.push({ id: id("events"), slug, name, category, kind, team_min: tmin, team_max: tmax, description: "",
-      venue: "", event_date: "", capacity: 0, reg_open: 0, status: "upcoming",
-      sort: i, group_name: group, reg_status: "coming_soon", archived: 0 });
-  });
+  syncCatalog(db);
   db.events.push({ id: id("events"), slug: "cl-meet", name: "CL Meet", category: "Pre-Fest Meet", kind: "pair", team_min: 2, team_max: 2,
     description: "", venue: "", event_date: "", capacity: 0, reg_open: 0, status: "upcoming", sort: 100, group_name: "Pre-Fest", reg_status: "coming_soon", archived: 0 });
 
@@ -140,6 +120,27 @@ function seed(): DB {
   return db;
 }
 
+/** Same as the server: the fixed events list, keeping each event's status. Events not in it are removed. */
+function syncCatalog(db: DB) {
+  EVENT_CATALOG.forEach((c, i) => {
+    let e = db.events.find((x) => x.slug === c.slug);
+    if (!e) {
+      const st = c.start || "coming_soon";
+      e = { id: nextId(db, "events"), slug: c.slug, name: c.name, category: "", kind: c.kind, team_min: 1, team_max: 1,
+        description: "", venue: "", event_date: "", capacity: 0, reg_open: 0, status: "upcoming", sort: i, group_name: "",
+        reg_status: st as RegStatus, archived: 0 };
+      db.events.push(e);
+    }
+    Object.assign(e, { name: c.name, category: c.group === "Indoor Sports" ? "Indoor" : "Outdoor", kind: c.kind, team_min: c.team_min,
+      team_max: c.team_max, description: c.sport, capacity: c.capacity, group_name: c.group, sort: i, gender: c.gender,
+      one_per_college: c.one_per_college ? 1 : 0, rules: c.rules, archived: 0 });
+  });
+  const keep = new Set([...EVENT_CATALOG.map((c) => c.slug), "cl-meet"]);
+  const gone = new Set(db.events.filter((e) => !keep.has(e.slug)).map((e) => e.id));
+  db.events = db.events.filter((e) => !gone.has(e.id));
+  db.registrations = db.registrations.filter((r) => !gone.has(r.event_id));
+}
+
 function load(): DB {
   if (cache) return cache;
   try {
@@ -150,6 +151,7 @@ function load(): DB {
   }
   // Uploaded music lives in memory only (blob URLs do not survive a reload).
   cache.music = cache.music.filter((t) => blobUrls.has(t.name));
+  syncCatalog(cache);
   save();
   return cache;
 }
@@ -197,14 +199,14 @@ function ranked<T extends { points: number | null }>(rows: T[]): [number, T][] {
   rows.forEach((r, i) => { if (r.points !== last) { rank = i + 1; last = r.points; } out.push([rank, r]); });
   return out;
 }
-function eventsPublic(db: DB) {
-  return db.events.filter((e) => !e.archived).sort((a, b) => a.sort - b.sort || a.id - b.id).map((e) => ({
+function eventsPublic(db: DB, withHidden = false) {
+  return db.events.filter((e) => !e.archived && (withHidden || e.reg_status !== "hidden")).sort((a, b) => a.sort - b.sort || a.id - b.id).map((e) => ({
     ...e, registered: db.registrations.filter((r) => r.event_id === e.id).length, reg_open: !!e.reg_open,
     status_label: STATUS_LABELS[e.reg_status] || "Coming Soon", is_clmeet: e.slug === "cl-meet",
   }));
 }
 function leaderboardData(db: DB) {
-  const events = [...db.events].sort((a, b) => a.sort - b.sort || a.id - b.id);
+  const events = db.events.filter((e) => !e.archived && e.reg_status !== "hidden").sort((a, b) => a.sort - b.sort || a.id - b.id);
   const scored = db.registrations.filter((r) => r.points !== null);
   const boards = events.map((ev) => {
     const rows = scored.filter((r) => r.event_id === ev.id).sort((a, b) => b.points! - a.points! || a.name.localeCompare(b.name));
@@ -283,6 +285,18 @@ function createRegistration(db: DB, ev: EventRow, college: CollegeRow, d: Row, b
   if (ev.kind !== "pair") {
     if (ev.one_per_college && db.registrations.some((r) => r.event_id === ev.id && r.college_id === college.id)) {
       fail(409, `${ev.name} takes only one ${ev.kind === "team" ? "team" : "entry"} per college, and ${cname} already has one`);
+    }
+    const tag = catalogEvent(ev.slug)?.exclusive;
+    if (tag) {
+      const others = new Set(db.events.filter((e) => e.slug !== ev.slug && catalogEvent(e.slug)?.exclusive === tag).map((e) => e.id));
+      const digits = (v: unknown) => String(v || "").replace(/\D/g, "").slice(-10);
+      const phones = new Set([p.phone, ...members.map((m) => m.phone)].map(digits).filter((x) => x.length === 10));
+      for (const r of db.registrations.filter((x) => others.has(x.event_id))) {
+        const theirs = [r.phone, ...(JSON.parse(r.members || "[]") as Row[]).map((m) => m.phone)].map(digits);
+        if (r.email === p.email || theirs.some((x) => phones.has(x))) {
+          fail(409, `A player in this entry is already registered for ${db.events.find((e) => e.id === r.event_id)?.name}. A player can play only one of the Padel categories.`);
+        }
+      }
     }
     let gs: string[] = [];
     try { gs = checkGenders(ev, [(d.participant as Row)?.gender, ...members.map((m) => m.gender)]); } catch (e) { fail(400, (e as Error).message); }
@@ -657,42 +671,14 @@ on("GET", "/api/admin/college-records", ({ db }) => [...db.colleges].sort((a, b)
     participants_total: list.reduce((s, e) => s + e.participants, 0), events: list };
 }), "admin");
 
-on("GET", "/api/admin/events", ({ db }) => eventsPublic(db), "admin");
-on("POST", "/api/admin/events", ({ db, body }) => {
-  const name = clean(body.name, 80);
-  if (!name) fail(400, "Sport name is required");
-  const slug = name.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "");
-  if (!slug) fail(400, "Use letters or numbers in the sport name");
-  if (db.events.some((e) => e.slug === slug)) fail(409, "A sport with this name already exists");
-  const indoor = String(body.category || "").toLowerCase().startsWith("in");
-  const kind = String(body.kind || "solo").toLowerCase(), doubles = kind.startsWith("doub"), team = doubles || kind.startsWith("team");
-  const tmin = doubles ? 2 : team ? +String(body.team_min || 2) : 1;
-  const tmax = doubles ? 2 : team ? +String(body.team_max || tmin) : 1;
-  if (tmax < tmin) fail(400, "Maximum players must be at least the minimum");
-  db.events.push({ id: nextId(db, "events"), slug, name, category: indoor ? "Indoor" : "Outdoor", kind: team ? "team" : "individual",
-    team_min: tmin, team_max: tmax, description: clean(body.description, 600), venue: "", event_date: "",
-    capacity: Math.max(0, parseInt(String(body.capacity), 10) || 0), reg_open: 0,
-    status: "upcoming", sort: Math.max(0, ...db.events.map((e) => e.sort)) + 1, group_name: indoor ? "Indoor Sports" : "Outdoor Sports",
-    gender: genderOf(body.gender), one_per_college: body.one_per_college && body.one_per_college !== "0" ? 1 : 0, rules: cleanRules(body.rules),
-    reg_status: "coming_soon", archived: 0 });
-  return { ok: true, slug, group: indoor ? "Indoor Sports" : "Outdoor Sports" };
-}, "admin");
+on("GET", "/api/admin/events", ({ db }) => eventsPublic(db, true), "admin");
+// events are fixed (eventCatalog.ts): only CL Meet's description can be edited
 on("PUT", "/api/admin/events/:id", ({ db, body, params }) => {
-  const e = db.events.find((x) => x.id === +params[0]) as unknown as Row | undefined;
-  if (!e) return { ok: true };
-  for (const k of ["group_name", "name", "category", "kind", "description", "venue", "event_date", "status"]) if (k in body) e[k] = clean(body[k], 300);
-  for (const k of ["team_min", "team_max", "capacity"]) if (k in body) e[k] = parseInt(String(body[k]), 10) || 0;
-  if ("reg_open" in body) e.reg_open = body.reg_open ? 1 : 0;
-  if ("gender" in body) e.gender = genderOf(body.gender);
-  if ("one_per_college" in body) e.one_per_college = body.one_per_college && body.one_per_college !== "0" ? 1 : 0;
-  if ("rules" in body) e.rules = cleanRules(body.rules);
+  const e = db.events.find((x) => x.id === +params[0]);
+  if (!e) return fail(404, "Event not found");
+  if ("description" in body && e.slug !== "cl-meet") fail(400, "Events are fixed. Only their status can be changed.");
   if ("description" in body) e.description = clean(body.description, 600);
-  if ("category" in body) { const indoor = String(body.category).toLowerCase().startsWith("in"); e.category = indoor ? "Indoor" : "Outdoor"; e.group_name = indoor ? "Indoor Sports" : "Outdoor Sports"; }
-  return { ok: true };
-}, "admin");
-on("DELETE", "/api/admin/events/:id", ({ db, params }) => {
-  db.events = db.events.filter((e) => e.id !== +params[0]);
-  db.registrations = db.registrations.filter((r) => r.event_id !== +params[0]);
+  if ("status" in body) e.status = clean(body.status, 40);
   return { ok: true };
 }, "admin");
 on("PUT", "/api/admin/events/:id/reg-status", ({ db, body, params }) => {
@@ -704,7 +690,7 @@ on("PUT", "/api/admin/events/:id/reg-status", ({ db, body, params }) => {
 }, "admin");
 on("POST", "/api/admin/registration-window", ({ db, body }) => {
   const open = !!body.open;
-  db.events.filter((e) => !e.archived).forEach((e) => { e.reg_open = open ? 1 : 0; e.reg_status = open ? "open" : "closed"; });
+  db.events.filter((e) => !e.archived && e.reg_status !== "hidden").forEach((e) => { e.reg_open = open ? 1 : 0; e.reg_status = open ? "open" : "closed"; });
   return { ok: true, open };
 }, "admin");
 

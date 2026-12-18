@@ -3,7 +3,6 @@
  * Organiser portal: the markup of the original static/admin.html, with the same classes and ids.
  * The behaviour is a port of static/admin.js (src/legacy/admin.ts) that runs once this is on screen.
  */
-import { GENDER_OPTIONS } from "@/lib/eventRules";
 import { initAdmin } from "../admin";
 import { initCommon } from "../common";
 import { useLegacy } from "../useLegacy";
@@ -209,29 +208,13 @@ export function AdminPage() {
           <section className="tab hidden" id="tab-events" style={{ padding: 0 }}>
             <div className="card panel" style={{ marginBottom: 18 }}>
               <h3 style={h3}>Registration window</h3>
-              <p className="muted" style={mutedP}>Close or reopen registration for <b>all</b> events, including CL Meet, in one tap. Each event can also be switched below.</p>
+              <p className="muted" style={mutedP}>Close or reopen registration for <b>all</b> events, including CL Meet, in one tap. Hidden events stay hidden. Each event can also be switched below.</p>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}><button className="btn btn-primary" id="winOpen">Open all registrations</button><button className="btn btn-danger" id="winClose">Close all registrations</button></div>
             </div>
-            <div className="card panel" style={{ marginBottom: 18 }}>
-              <h3 style={h3}>Events</h3>
-              <div id="eventsAdmin" style={{ marginTop: 12 }}></div>
-            </div>
             <div className="card panel">
-              <h3 style={h3}>Add an event</h3>
-              <form id="addEv" className="grid2" style={{ marginTop: 14 }}>
-                <div className="field"><label>Name *</label><input name="name" required maxLength={80} placeholder="e.g. Rally Royale (Mixed Doubles)" /></div>
-                <div className="field"><label>Category</label><select name="category"><option value="Indoor">Indoor Sports</option><option value="Outdoor">Outdoor Sports</option></select></div>
-                <div className="field"><label>Type</label><select name="kind" id="addEvKind"><option value="individual">Solo (1 player)</option><option value="doubles">Doubles (pair of 2)</option><option value="team">Team</option></select></div>
-                <div className="field"><label>Who can play</label><select name="gender" id="addEvGender">{GENDER_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
-                <div className="field" data-team-only=""><label>Team min (players, captain included)</label><input name="team_min" type="number" min="1" defaultValue="2" /></div>
-                <div className="field" data-team-only=""><label>Team max (players, with substitutes)</label><input name="team_max" type="number" min="1" defaultValue="2" /></div>
-                <div className="field"><label>Entry limit (0 = unlimited)</label><input name="capacity" type="number" min="0" defaultValue="0" /><small className="muted" style={{ fontSize: ".78rem" }}>Most teams, pairs or players in total. Registration stops when it is full.</small></div>
-                <div className="field" style={{ alignSelf: "center" }}><label className="check-line"><input type="checkbox" name="one_per_college" value="1" /> Only one team / entry per college</label></div>
-                <div className="field" style={{ gridColumn: "1/-1" }}><label>Description (optional, shown on the event card)</label><textarea name="description" rows={2} maxLength={600} style={{ width: "100%" }}></textarea></div>
-                <div className="field" style={{ gridColumn: "1/-1" }}><label>Rules (optional, shown with the Rules button)</label><textarea name="rules" rows={7} maxLength={8000} style={{ width: "100%" }}
-                  placeholder={"One rule per line. Start a line with - for a bullet; end a line with : for a heading.\nFormat:\n- Single-elimination knockout\n- Golden Point at deuce"}></textarea></div>
-                <div style={{ gridColumn: "1/-1" }}><button className="btn btn-primary btn-sm">Add event</button></div>
-              </form>
+              <h3 style={h3}>Events</h3>
+              <p className="muted" style={mutedP}>The events, their team sizes, who can play, entry limits and rules are fixed from the brochure. Here you only choose each event&apos;s status. <b>Hidden</b> takes it off the website.</p>
+              <div id="eventsAdmin" style={{ marginTop: 12 }}></div>
             </div>
           </section>
 

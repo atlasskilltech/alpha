@@ -125,6 +125,7 @@ export function initPrnc(scope: Scope) {
       return `<article class="card ev" style="${e.reg_open ? "" : "opacity:.55"}">
         <div class="ev-top"><span class="pill">${esc(groupOf(e))}</span>${statusPill(e)}</div>
         <h3>${esc(e.name)}</h3>
+        ${e.description && e.slug !== "cl-meet" ? `<p class="ev-sport">${esc(e.description)}</p>` : ""}
         <div class="ev-meta"><span class="pill">${esc(kindLabel(e))}</span>
           ${d ? `<span class="pill open">${d} registered</span>` : ""}${r ? `<span class="pill pr-pill-review">${r} in review</span>` : ""}</div>
         ${tagsHtml(e)}
@@ -183,7 +184,7 @@ export function initPrnc(scope: Scope) {
       <button type="button" class="pr-x" data-close aria-label="Close">✕</button>
       <div class="eyebrow">${esc(title)}</div>
       <h2 class="pr-modal-h">${esc(ev.name)}</h2>
-      <p class="muted" style="margin-bottom:18px">${esc(kindLabel(ev))} · ${esc(ME.college)}</p>
+      <p class="muted" style="margin-bottom:18px">${ev.description && ev.slug !== "cl-meet" ? `${esc(ev.description)} · ` : ""}${esc(kindLabel(ev))} · ${esc(ME.college)}</p>
       ${gNote ? `<div class="pr-note">${esc(gNote)}</div>` : ""}
       ${ed.mode === "reg" ? `<div class="pr-note">If you change the participant${team ? " (captain)" : ""}, the new person gets a new QR entry pass by email and the old pass stops working.</div>` : ""}
       <form id="entryForm" novalidate>

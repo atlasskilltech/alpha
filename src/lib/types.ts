@@ -5,7 +5,7 @@
  */
 
 export type EventKind = "individual" | "team" | "pair";
-export type RegStatus = "coming_soon" | "open" | "closed";
+export type RegStatus = "hidden" | "coming_soon" | "open" | "closed";
 export type PlayStatus = "upcoming" | "live" | "done";
 
 export interface AlphaEvent {

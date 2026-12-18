@@ -72,9 +72,9 @@ export function initShelf(scope: Scope) {
     return `<article class="card tape spot${photo ? " has-photo" : ""}${sport ? " sport-" + sport : ""}" style="--d:${i * 70}ms">
       ${photo}
       <h3 class="tape-name">${esc(e.name)}</h3>
+      ${e.description ? `<p class="tape-sport">${esc(e.description)}</p>` : ""}
       ${eventScene(sport)}
       ${tagsHtml(e)}
-      ${e.description ? `<p class="tape-desc">${esc(e.description)}</p>` : ""}
       <div class="tape-foot">${statusPill(e)}<span class="tape-actions">${rulesButton(e)}${open ? '<a class="btn btn-primary btn-sm" href="/rep">Register</a>' : ""}</span></div>
     </article>`;
   }

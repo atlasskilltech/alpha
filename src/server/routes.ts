@@ -4,7 +4,8 @@
  */
 import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { getSetting, nowIso, one, q, run, setSetting, type Row } from "./db";
-import { checkGenders, cleanRules, genderOf, playerGender } from "@/lib/eventRules";
+import { checkGenders, playerGender } from "@/lib/eventRules";
+import { EVENT_CATALOG, catalogEvent } from "@/lib/eventCatalog";
 import {
   cfg, emailLater, getChannels, later, notifyMap, parseMembers, pushRegistration, pushSheet, queueConfirmation, REG_SQL,
   SHEET_HEADERS, sheetRow,
@@ -75,7 +76,7 @@ export async function handle(req: Request): Promise<Response> {
 }
 
 // ------------------------------------------------------------------ helpers (same as app.py)
-const STATUS_LABELS: Record<string, string> = { coming_soon: "Coming Soon", open: "Registration Open", closed: "Registration Closed" };
+const STATUS_LABELS: Record<string, string> = { hidden: "Hidden", coming_soon: "Coming Soon", open: "Registration Open", closed: "Registration Closed" };
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".split("").filter((ch) => !"0O1IL".includes(ch)).join("");
 
@@ -124,7 +125,7 @@ function ranked<T extends Row>(rows: T[], key = "points"): [number, T][] {
 const byPointsThenName = (a: Row, b: Row) => b.points - a.points || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
 async function leaderboardData() {
-  const events = await q("SELECT * FROM alpha_events ORDER BY sort, id");
+  const events = await q("SELECT * FROM alpha_events WHERE archived=0 AND reg_status<>'hidden' ORDER BY sort, id");
   const all = await q(REG_SQL + " WHERE r.points IS NOT NULL");
   const boards = events.map((ev) => {
     const rows = all.filter((r) => r.event_id === ev.id).sort(byPointsThenName);
@@ -211,8 +212,9 @@ const rep = (fn: (c: Ctx, col: Row, r: NonNullable<SessionData["rep"]>) => Promi
 };
 
 // ------------------------------------------------------------------ public API
-async function eventsList() {
-  const events = await q("SELECT * FROM alpha_events WHERE archived=0 ORDER BY sort, id");
+/** The events. Hidden ones are left out except for the admin. */
+async function eventsList(withHidden = false) {
+  const events = await q(`SELECT * FROM alpha_events WHERE archived=0${withHidden ? "" : " AND reg_status<>'hidden'"} ORDER BY sort, id`);
   const counts = new Map((await q("SELECT event_id, COUNT(*) n FROM alpha_registrations GROUP BY event_id")).map((r) => [r.event_id, r.n]));
   return events.map((e) => ({ ...e, registered: counts.get(e.id) || 0, reg_open: Boolean(e.reg_open),
     status_label: STATUS_LABELS[e.reg_status] || "Coming Soon", is_clmeet: e.slug === "cl-meet" }));
@@ -421,12 +423,32 @@ async function prepareRegistration(ev: Row, college: Row, d: Row, opts: { except
       || await one("SELECT 1 FROM alpha_registrations WHERE event_id=? AND college_id=? AND id<>?", [ev.id, college.id, except]))) {
       throw new RegError(`${ev.name} takes only one ${ev.kind === "team" ? "team" : "entry"} per college, and ${cname} already has one`, 409);
     }
+    const tag = catalogEvent(ev.slug)?.exclusive;
+    if (tag) await checkExclusive(ev, tag, p, members, except);
     let gs: string[];
     try { gs = checkGenders(ev, [p.gender, ...members.map((m) => m.gender)]); } catch (e) { throw new RegError((e as Error).message); }
     p.gender = gs[0];
     members = members.map((m, i) => (gs[i + 1] ? { ...m, gender: gs[i + 1] } : { name: m.name, phone: m.phone }));
   }
   return { p, teamName, members };
+}
+
+/** A player may enter only one of the events that share a tag (Padel: Men's or Mixed). Matched by email or phone. */
+async function checkExclusive(ev: Row, tag: string, p: Prepared["p"], members: Row[], except: number) {
+  const others = EVENT_CATALOG.filter((e) => e.exclusive === tag && e.slug !== ev.slug).map((e) => e.slug);
+  if (!others.length) return;
+  const digits = (v: unknown) => String(v || "").replace(/\D/g, "").slice(-10);
+  const phones = new Set([p.phone, ...members.map((m) => m.phone)].map(digits).filter((x) => x.length === 10));
+  const regs = await q(`SELECT r.email, r.phone, r.members, e.name ev FROM alpha_registrations r JOIN alpha_events e ON e.id=r.event_id
+    WHERE e.slug IN (${others.map(() => "?").join(",")}) AND r.id<>?`, [...others, except]);
+  for (const r of regs) {
+    let ms: Row[] = [];
+    try { ms = JSON.parse(r.members || "[]"); } catch { /* old row */ }
+    const theirs = [r.phone, ...ms.map((m) => m.phone)].map(digits);
+    if (r.email === p.email || theirs.some((x) => phones.has(x))) {
+      throw new RegError(`A player in this entry is already registered for ${r.ev}. A player can play only one of the ${tag === "padel" ? "Padel" : ""} categories.`.replace("  ", " "), 409);
+    }
+  }
 }
 
 async function insertRegistration(ev: Row, college: Row, { p, teamName, members }: Prepared, by: string) {
@@ -1132,59 +1154,18 @@ on("GET", "/api/admin/college-records", tab("records")(async () => {
 }));
 
 // ------------------------------------------------------------------ admin: events & registration window
-on("GET", "/api/admin/events", admin(async () => json(await eventsList())));
+on("GET", "/api/admin/events", admin(async () => json(await eventsList(true))));
 
-on("POST", "/api/admin/events", tab("events")(async (c) => {
-  const d = await c.body();
-  const name = clean(d.name, 80);
-  if (!name) return json({ error: "Sport name is required" }, 400);
-  const slug = name.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "");
-  if (!slug) return json({ error: "Use letters or numbers in the sport name" }, 400);
-  if (await eventBySlug(slug)) return json({ error: "A sport with this name already exists" }, 409);
-  const indoor = String(d.category ?? "").toLowerCase().startsWith("in");
-  const [cat, group] = indoor ? ["Indoor", "Indoor Sports"] : ["Outdoor", "Outdoor Sports"];
-  const kind = String(d.kind ?? "solo").toLowerCase();
-  const doubles = kind.startsWith("doub"), team = doubles || kind.startsWith("team");
-  const tmin = doubles ? 2 : team ? Math.trunc(Number(d.team_min) || 2) : 1;
-  const tmax = doubles ? 2 : team ? Math.trunc(Number(d.team_max) || tmin) : 1;
-  if (tmin < 1 || tmax < tmin) return json({ error: "Maximum players must be at least the minimum" }, 400);
-  const desc = clean(d.description ?? "", 600);
-  const capacity = Math.max(0, Math.trunc(Number(d.capacity) || 0));
-  const gender = genderOf(d.gender), perCollege = truthy(d.one_per_college) ? 1 : 0, rules = cleanRules(d.rules);
-  const nxt = Number((await one("SELECT COALESCE(MAX(sort),0) + 1 AS n FROM alpha_events"))!.n);
-  await run(`INSERT INTO alpha_events (slug,name,category,kind,team_min,team_max,description,group_name,reg_status,reg_open,sort,archived,capacity,gender,one_per_college,rules)
-    VALUES (?,?,?,?,?,?,?,?, 'coming_soon', 0, ?, 0, ?, ?, ?, ?)`,
-  [slug, name, cat, team ? "team" : "individual", tmin, tmax, desc, group, nxt, capacity, gender, perCollege, rules]);
-  return json({ ok: true, slug, group }, 201);
-}));
-
+// The events are fixed (src/lib/eventCatalog.ts): the admin cannot add, delete or edit them, only set their
+// registration status and match status. The one exception is CL Meet's description.
 on("PUT", "/api/admin/events/:id", tab("events")(async (c) => {
   const d = await c.body();
-  const str = (v: unknown) => clean(v, 300), int = (v: unknown) => Math.trunc(Number(v) || 0);
-  const allowed: Record<string, (v: unknown) => string | number> = {
-    group_name: str, name: str, category: str, kind: str, team_min: int, team_max: int, description: (v) => clean(v, 600),
-    venue: str, event_date: str, capacity: (v) => Math.max(0, int(v)), reg_open: (v) => (truthy(v) ? 1 : 0), status: str,
-    gender: genderOf, one_per_college: (v) => (truthy(v) ? 1 : 0), rules: (v) => cleanRules(v),
-  };
-  if ("kind" in d && !["individual", "team", "pair"].includes(String(d.kind))) return json({ error: "Unknown event type" }, 400);
-  if ("team_min" in d && "team_max" in d && (int(d.team_min) < 1 || int(d.team_max) < int(d.team_min))) {
-    return json({ error: "Maximum players must be at least the minimum" }, 400);
-  }
-  if ("category" in d) { // Indoor / Outdoor also moves the event to that shelf
-    const indoor = String(d.category).toLowerCase().startsWith("in");
-    d.category = indoor ? "Indoor" : "Outdoor"; d.group_name = indoor ? "Indoor Sports" : "Outdoor Sports";
-  }
-  const sets: string[] = [], args: (string | number)[] = [];
-  for (const [k, cast] of Object.entries(allowed)) if (k in d) { sets.push(`${k}=?`); args.push(cast(d[k])); }
-  if (sets.length) await run(`UPDATE alpha_events SET ${sets.join(", ")} WHERE id=?`, [...args, Number(c.p.id)]);
-  return json({ ok: true });
-}));
-
-on("DELETE", "/api/admin/events/:id", tab("events")(async (c) => {
-  const id = Number(c.p.id);
-  const refs = (await q("SELECT ref FROM alpha_registrations WHERE event_id=?", [id])).map((r) => r.ref);
-  await run("DELETE FROM alpha_events WHERE id=?", [id]);
-  if (refs.length) await pushSheet({ action: "delete", refs });
+  const ev = await one("SELECT slug FROM alpha_events WHERE id=?", [Number(c.p.id)]);
+  if (!ev) return json({ error: "Event not found" }, 404);
+  if ("description" in d && ev.slug !== "cl-meet") return json({ error: "Events are fixed. Only their status can be changed." }, 400);
+  if ("description" in d) await run("UPDATE alpha_events SET description=? WHERE id=?", [clean(d.description, 600), Number(c.p.id)]);
+  // match status on the Scoring tab (upcoming / live / completed)
+  if ("status" in d) await run("UPDATE alpha_events SET status=? WHERE id=?", [clean(d.status, 40), Number(c.p.id)]);
   return json({ ok: true });
 }));
 
@@ -1197,7 +1178,8 @@ on("PUT", "/api/admin/events/:id/reg-status", tab("events")(async (c) => {
 
 on("POST", "/api/admin/registration-window", tab("events")(async (c) => {
   const isOpen = truthy((await c.body()).open) ? 1 : 0;
-  await run("UPDATE alpha_events SET reg_open=?, reg_status=? WHERE archived=0", [isOpen, isOpen ? "open" : "closed"]);
+  // hidden events stay hidden
+  await run("UPDATE alpha_events SET reg_open=?, reg_status=? WHERE archived=0 AND reg_status<>'hidden'", [isOpen, isOpen ? "open" : "closed"]);
   return json({ ok: true, open: Boolean(isOpen) });
 }));
 

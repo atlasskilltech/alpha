@@ -9,6 +9,7 @@
  */
 import mysql, { type Pool, type PoolConnection, type ResultSetHeader, type RowDataPacket } from "mysql2/promise";
 import { hashPassword } from "./password";
+import { EVENT_CATALOG } from "@/lib/eventCatalog";
 
 export type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Args = (string | number | null | boolean)[];
@@ -152,24 +153,6 @@ const SCHEMA = [
 /** The first Super Admin, added once when the admin_users table is empty. Sign-in is with Google. */
 const FIRST_SUPER_ADMIN = "faizan.shaikh@atlasuniversity.edu.in";
 
-// slug, name, category, kind, team_min, team_max, group  (descriptions are added later by the organisers)
-export const SEED_EVENTS: [string, string, string, string, number, number, string][] = [
-  ["table-tennis", "Table Tennis", "Indoor", "individual", 1, 1, "Indoor Sports"],
-  ["f1-simulator", "F1 Simulator", "Indoor", "individual", 1, 1, "Indoor Sports"],
-  ["fifa", "FIFA", "Indoor", "individual", 1, 1, "Indoor Sports"],
-  ["valorant", "Valorant", "Indoor", "team", 5, 6, "Indoor Sports"],
-  ["bgmi", "BGMI", "Indoor", "team", 4, 5, "Indoor Sports"],
-  ["pool", "Pool", "Indoor", "individual", 1, 1, "Indoor Sports"],
-  ["laser-tag", "Laser Tag", "Indoor", "team", 4, 6, "Indoor Sports"],
-  ["vr-arcade", "VR Arcade", "Indoor", "individual", 1, 1, "Indoor Sports"],
-  ["football", "Football", "Outdoor", "team", 7, 11, "Outdoor Sports"],
-  ["cricket", "Cricket", "Outdoor", "team", 11, 15, "Outdoor Sports"],
-  ["pickleball", "Pickleball", "Outdoor", "team", 2, 2, "Outdoor Sports"],
-  ["basketball", "Basketball", "Outdoor", "team", 5, 7, "Outdoor Sports"],
-  ["badminton", "Badminton", "Outdoor", "individual", 1, 1, "Outdoor Sports"],
-  ["1v1", "1v1", "Outdoor", "individual", 1, 1, "Outdoor Sports"],
-  ["spikeball", "Spikeball", "Outdoor", "team", 2, 2, "Outdoor Sports"],
-];
 
 /**
  * Tables used to have no prefix (events, registrations, ...). A database shared with another project can hold
@@ -211,6 +194,39 @@ async function copyUnprefixedTables(c: PoolConnection) {
   await c.query("INSERT IGNORE INTO alpha_settings (`key`, value) VALUES ('copied_unprefixed_tables', ?)", [nowIso()]);
 }
 
+/**
+ * The events are fixed (src/lib/eventCatalog.ts). Each start-up writes the list into alpha_events: everything but
+ * the status the admin set comes from the list. Events that are not in the list (and not CL Meet) are removed;
+ * one that already has registrations is archived instead, so no registration is ever lost.
+ */
+async function syncCatalog(c: PoolConnection) {
+  for (const [i, e] of EVENT_CATALOG.entries()) {
+    const cat = e.group === "Indoor Sports" ? "Indoor" : "Outdoor";
+    const vals = [e.name, cat, e.kind, e.team_min, e.team_max, e.sport, e.capacity, e.group, i, e.gender, e.one_per_college ? 1 : 0, e.rules];
+    const [row] = await c.query<RowDataPacket[]>("SELECT id FROM alpha_events WHERE slug=?", [e.slug]);
+    if (row.length) {
+      await c.query(`UPDATE alpha_events SET name=?, category=?, kind=?, team_min=?, team_max=?, description=?, capacity=?, group_name=?,
+        sort=?, gender=?, one_per_college=?, rules=?, archived=0 WHERE id=?`, [...vals, row[0].id]);
+    } else {
+      await c.query(`INSERT INTO alpha_events (name,category,kind,team_min,team_max,description,capacity,group_name,sort,gender,one_per_college,rules,slug,reg_status,reg_open,archived)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,0)`, [...vals, e.slug, e.start || "coming_soon"]);
+    }
+  }
+  const keep = [...EVENT_CATALOG.map((e) => e.slug), "cl-meet"];
+  const [gone] = await c.query<RowDataPacket[]>(
+    `SELECT e.id, e.slug, (SELECT COUNT(*) FROM alpha_registrations r WHERE r.event_id=e.id) n FROM alpha_events e
+     WHERE e.slug NOT IN (${keep.map(() => "?").join(",")}) AND e.archived=0`, keep);
+  for (const g of gone) {
+    if (Number(g.n)) {
+      await c.query("UPDATE alpha_events SET archived=1, reg_open=0, reg_status='closed' WHERE id=?", [g.id]);
+      console.log(`[alpha] event ${g.slug} is not in the event list: archived (it has ${g.n} registrations)`);
+    } else {
+      await c.query("DELETE FROM alpha_events WHERE id=?", [g.id]);
+      console.log(`[alpha] event ${g.slug} is not in the event list: removed`);
+    }
+  }
+}
+
 async function initDb() {
   const c: PoolConnection = await pool().getConnection();
   try {
@@ -223,16 +239,6 @@ async function initDb() {
     if (!(await has("dept_password_hash"))) {
       await c.query("INSERT INTO alpha_settings (`key`, value) VALUES ('dept_password_hash', ?)",
         [await hashPassword(process.env.ALPHA_DEPT_PASSWORD || "dept@alpha")]);
-    }
-    // The standard events: existing ones keep their settings, only grouping and order are refreshed.
-    for (const [i, [slug, name, category, kind, tmin, tmax, group]] of SEED_EVENTS.entries()) {
-      const [row] = await c.query<RowDataPacket[]>("SELECT id FROM alpha_events WHERE slug=?", [slug]);
-      if (row.length) {
-        await c.query("UPDATE alpha_events SET group_name=?, sort=?, archived=0 WHERE id=?", [group, i, row[0].id]);
-      } else {
-        await c.query(`INSERT INTO alpha_events (slug,name,category,kind,team_min,team_max,description,group_name,reg_status,reg_open,sort,archived)
-                       VALUES (?,?,?,?,?,?,'',?, 'coming_soon', 0, ?, 0)`, [slug, name, category, kind, tmin, tmax, group, i]);
-      }
     }
     // Columns added after the first release (tables created earlier don't have them yet).
     const added: [string, string, string][] = [
@@ -247,6 +253,7 @@ async function initDb() {
         "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?", [table, col]);
       if (!have.length) await c.query(`ALTER TABLE \`${table}\` ADD COLUMN ${col} ${def}`);
     }
+    await syncCatalog(c);
     const [admins] = await c.query<RowDataPacket[]>("SELECT 1 FROM alpha_admin_users LIMIT 1");
     if (!admins.length) {
       await c.query("INSERT INTO alpha_admin_users (email, role, active, created_at) VALUES (?, 'super', 1, ?)", [FIRST_SUPER_ADMIN, nowIso()]);

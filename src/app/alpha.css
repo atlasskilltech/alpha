@@ -999,3 +999,12 @@ table.data{overflow-wrap:normal}
   .links .btn{margin-top:12px}
   .burger{display:block}
 }
+/* the sport under the event's own name (e.g. "Spin and Smash" / "Table Tennis · Men's Singles") */
+.tape-name{font-size:1.75rem;line-height:1.02}
+.tape-sport{margin:-2px 0 10px;font-size:.78rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--cyan);line-height:1.35}
+.tape.has-photo .tape-sport{color:#9feaff;text-shadow:0 1px 10px rgba(0,0,0,.8)}
+.ev-sport{margin:-4px 0 10px;font-size:.8rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--cyan)}
+.ev-admin.is-hidden{opacity:.55}
+@media (max-width:768px){ .tape-name{font-size:1.35rem} }
+.ev-admin.ev-fixed{grid-template-columns:1fr minmax(190px,auto)}
+@media (max-width:560px){ .ev-admin.ev-fixed{grid-template-columns:1fr} .ev-admin.ev-fixed select{width:100%} }

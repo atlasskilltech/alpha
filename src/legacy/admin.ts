@@ -6,8 +6,7 @@
  */
 import jsQR from "jsqr";
 import { api as apiWrap, mediaUrl, PREVIEW_MODE } from "@/lib/api";
-import { api, esc, eventTags, kindLabel, Scope, toast } from "./common";
-import { GENDER_OPTIONS, genderOf } from "@/lib/eventRules";
+import { api, esc, eventTags, kindLabel, rulesHtml, Scope, toast } from "./common";
 
 const APPS_SCRIPT = `// ALPHA registrations -> Google Sheet (paste into Extensions > Apps Script)
 const SHEET_NAME = 'Registrations';
@@ -74,7 +73,7 @@ function json_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }`;
 
-const STATUS_OPTS = [["coming_soon", "Coming Soon"], ["open", "Registration Open"], ["closed", "Registration Closed"]];
+const STATUS_OPTS = [["hidden", "Hidden"], ["coming_soon", "Coming Soon"], ["open", "Registration Open"], ["closed", "Registration Closed"]];
 
 function download(name: string, text: string, type: string) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -253,7 +252,7 @@ export function initAdmin(scope: Scope) {
   document.querySelectorAll<HTMLElement>(".adm-tabs button").forEach((b) => scope.on(b, "click", () => showTab(b.dataset.tab!)));
 
   async function loadEvents() {
-    EVENTS = await api("/api/events");
+    EVENTS = await api("/api/admin/events");
     if (!alive) return;
     const opts = EVENTS.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join("");
     $("#rEvent").innerHTML = `<option value="">All events</option>` + opts;
@@ -348,7 +347,7 @@ export function initAdmin(scope: Scope) {
   scope.on($("#sq"), "input", paintScore);
   scope.on($("#sStatus"), "change", async () => {
     await api(`/api/admin/events/${$<HTMLSelectElement>("#sEvent").value}`, { method: "PUT", body: { status: $<HTMLSelectElement>("#sStatus").value } });
-    EVENTS = await api("/api/events"); toast("Event status updated");
+    EVENTS = await api("/api/admin/events"); toast("Event status updated");
   });
   async function savePoints(id: number, val: string) {
     try { await api("/api/admin/score", { body: { registration_id: id, points: val } }); toast("Score saved"); }
@@ -600,80 +599,28 @@ export function initAdmin(scope: Scope) {
   });
 
   // ---------- events & registration window
-  /** Edit an event's settings: name, shelf, players, who can play, entry limit, one per college, description, rules. */
-  function settingsForm(e: any) {
-    const type = e.kind === "individual" ? "individual" : e.team_min === 2 && e.team_max === 2 ? "doubles" : "team";
-    const opt = (v: string, l: string, cur: string) => `<option value="${v}" ${v === cur ? "selected" : ""}>${l}</option>`;
-    return `<details style="grid-column:1/-1;margin-top:6px"><summary class="muted" style="cursor:pointer;font-size:.9rem">Edit settings &amp; rules</summary>
-      <form class="ev-settings" data-evedit="${e.id}">
-        <div class="field full"><label>Name</label><input name="name" maxlength="80" value="${esc(e.name)}" required></div>
-        <div class="field"><label>Category</label><select name="category">${opt("Indoor", "Indoor Sports", e.group_name === "Indoor Sports" ? "Indoor" : "Outdoor")}${opt("Outdoor", "Outdoor Sports", e.group_name === "Indoor Sports" ? "Indoor" : "Outdoor")}</select></div>
-        <div class="field"><label>Type</label><select name="kind" data-kindsel>${opt("individual", "Solo (1 player)", type)}${opt("doubles", "Doubles (pair of 2)", type)}${opt("team", "Team", type)}</select></div>
-        <div class="field"><label>Who can play</label><select name="gender">${GENDER_OPTIONS.map(([v, l]) => opt(v, l, genderOf(e.gender))).join("")}</select></div>
-        <div class="field" data-team-only><label>Team min</label><input name="team_min" type="number" min="1" value="${e.team_min}"></div>
-        <div class="field" data-team-only><label>Team max</label><input name="team_max" type="number" min="1" value="${e.team_max}"></div>
-        <div class="field"><label>Entry limit (0 = unlimited)</label><input name="capacity" type="number" min="0" value="${e.capacity || 0}"></div>
-        <div class="field" style="align-self:center"><label class="check-line"><input type="checkbox" name="one_per_college" value="1" ${e.one_per_college ? "checked" : ""}> Only one team / entry per college</label></div>
-        <div class="field full"><label>Description (shown on the event card)</label><textarea name="description" rows="2" maxlength="600">${esc(e.description || "")}</textarea></div>
-        <div class="field full"><label>Rules (one per line; start with - for a bullet, end with : for a heading)</label><textarea name="rules" rows="8" maxlength="8000">${esc(e.rules || "")}</textarea></div>
-        <div class="full" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn btn-primary btn-sm">Save settings</button>
-          ${e.registered ? `<span class="muted" style="font-size:.8rem">${e.registered} already registered: changes apply to new registrations and edits.</span>` : ""}</div>
-      </form></details>`;
-  }
-  /** Team min/max only for teams; Mixed only for doubles and teams. */
-  function syncKind(form: HTMLElement) {
-    const kind = form.querySelector<HTMLSelectElement>('[name="kind"]')!.value;
-    form.querySelectorAll<HTMLElement>("[data-team-only]").forEach((el) => { el.hidden = kind !== "team"; });
-    const g = form.querySelector<HTMLSelectElement>('[name="gender"]')!, mixed = g.querySelector<HTMLOptionElement>('option[value="mixed"]')!;
-    mixed.disabled = kind === "individual";
-    if (mixed.disabled && g.value === "mixed") g.value = "open";
-  }
-  const eventBody = (form: HTMLFormElement) => {
-    const f: Record<string, any> = Object.fromEntries(new FormData(form));
-    f.one_per_college = form.querySelector<HTMLInputElement>('[name="one_per_college"]')!.checked ? 1 : 0;
-    return f;
-  };
+  // The events are fixed (src/lib/eventCatalog.ts): here the admin only sets each one's status.
   async function loadEventsAdmin() {
-    EVENTS = await api("/api/events");
+    EVENTS = await api("/api/admin/events");
     if (!alive) return;
     $("#eventsAdmin").innerHTML = EVENTS.map((e) => `
-      <div class="ev-admin">
-        <div><b>${esc(e.name)}</b><div class="muted" style="font-size:.8rem">${esc(e.group_name || "")} · ${esc(kindLabel(e))} · ${e.registered} registered${eventTags(e).map((t) => ` · ${esc(t)}`).join("")}${e.rules ? " · Rules added" : ""}</div></div>
-        <div><select data-regstatus="${e.id}" style="padding:9px">
+      <div class="ev-admin ev-fixed${e.reg_status === "hidden" ? " is-hidden" : ""}">
+        <div><b>${esc(e.name)}</b>
+          <div class="muted" style="font-size:.8rem">${e.slug === "cl-meet" ? "CL Meet · CL + ACL of each college" : `${esc(e.description || "")}`}</div>
+          <div class="muted" style="font-size:.78rem">${esc(e.group_name || "")} · ${esc(kindLabel(e))}${eventTags(e).map((t) => ` · ${esc(t)}`).join("")} · ${e.registered} registered</div></div>
+        <div><select data-regstatus="${e.id}" aria-label="Status of ${esc(e.name)}" style="padding:9px">
           ${STATUS_OPTS.map(([v, l]) => `<option value="${v}" ${e.reg_status === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-        <div class="muted" style="font-size:.8rem">${e.slug === "cl-meet" ? "CL Meet · pair" : ""}</div>
-        <div><button class="btn btn-danger btn-sm" data-evdel="${e.id}">Delete</button></div>
         ${e.slug === "cl-meet" ? `<details style="grid-column:1/-1;margin-top:6px"><summary class="muted" style="cursor:pointer;font-size:.9rem">Description</summary>
           <textarea data-desc="${e.id}" rows="3" style="width:100%;margin:8px 0">${esc(e.description || "")}</textarea>
-          <button class="btn btn-ghost btn-sm" data-descsave="${e.id}">Save description</button></details>` : settingsForm(e)}
+          <button class="btn btn-ghost btn-sm" data-descsave="${e.id}">Save description</button></details>`
+        : e.rules ? `<details style="grid-column:1/-1;margin-top:2px"><summary class="muted" style="cursor:pointer;font-size:.86rem">Rules</summary>
+          <div class="rules-body" style="margin-top:8px">${rulesHtml(e.rules)}</div></details>` : ""}
       </div>`).join("");
-    document.querySelectorAll<HTMLFormElement>("#eventsAdmin [data-evedit]").forEach(syncKind);
   }
   scope.on($("#eventsAdmin"), "change", async (e: Event) => {
     const r = (e.target as Element).closest<HTMLSelectElement>("[data-regstatus]"); if (!r) return;
-    try { await api(`/api/admin/events/${r.dataset.regstatus}/reg-status`, { method: "PUT", body: { status: r.value } }); toast("Status updated"); loadEvents(); }
+    try { await api(`/api/admin/events/${r.dataset.regstatus}/reg-status`, { method: "PUT", body: { status: r.value } }); toast("Status updated"); loadEventsAdmin(); loadEvents(); }
     catch (err: any) { toast(err.message, "err"); }
-  });
-  scope.on($("#eventsAdmin"), "click", async (e: Event) => {
-    const el = e.target as Element;
-    const t = el.closest<HTMLElement>("[data-toggle]"), d = el.closest<HTMLElement>("[data-evdel]");
-    if (t) {
-      const ev = EVENTS.find((x) => x.id == t.dataset.toggle);
-      await api(`/api/admin/events/${ev.id}`, { method: "PUT", body: { reg_open: !ev.reg_open } });
-      toast(`${ev.name} registration ${ev.reg_open ? "closed" : "opened"}`); loadEventsAdmin(); loadEvents();
-    }
-    if (d) {
-      const ev = EVENTS.find((x) => x.id == d.dataset.evdel);
-      if (!confirm(`Delete event "${ev.name}" and all its registrations?`)) return;
-      await api(`/api/admin/events/${ev.id}`, { method: "DELETE" }); toast("Event deleted"); loadEventsAdmin(); loadEvents();
-    }
-  });
-  scope.on($("#eventsAdmin"), "change", async (e: Event) => {
-    const k = (e.target as Element).closest<HTMLSelectElement>("[data-kindsel]");
-    if (k) { syncKind(k.form!); return; }
-    const s = (e.target as Element).closest<HTMLSelectElement>("[data-status]"); if (!s) return;
-    await api(`/api/admin/events/${s.dataset.status}`, { method: "PUT", body: { status: s.value } });
-    toast("Status updated");
   });
   async function setWindow(open: boolean) {
     await api("/api/admin/registration-window", { body: { open } });
@@ -682,25 +629,6 @@ export function initAdmin(scope: Scope) {
   }
   scope.on($("#winOpen"), "click", () => setWindow(true));
   scope.on($("#winClose"), "click", () => { if (confirm("Close registration for ALL events?")) setWindow(false); });
-  scope.on($("#eventsAdmin"), "submit", async (e: Event) => {
-    const form = (e.target as Element).closest<HTMLFormElement>("[data-evedit]"); if (!form) return;
-    e.preventDefault();
-    const f = eventBody(form);
-    if (f.kind === "individual") { f.team_min = 1; f.team_max = 1; }
-    if (f.kind === "doubles") { f.kind = "team"; f.team_min = 2; f.team_max = 2; }
-    const btn = form.querySelector<HTMLButtonElement>("button")!; btn.disabled = true;
-    try { await api(`/api/admin/events/${form.dataset.evedit}`, { method: "PUT", body: f }); toast("Event settings saved"); loadEventsAdmin(); loadEvents(); }
-    catch (err: any) { toast(err.message, "err"); btn.disabled = false; }
-  });
-  if (document.querySelector("#addEv")) syncKind($("#addEv"));
-  scope.on($("#addEv"), "change", (e: Event) => { if ((e.target as Element).id === "addEvKind") syncKind($("#addEv")); });
-  scope.on($("#addEv"), "submit", async (e: Event) => {
-    e.preventDefault();
-    const form = e.target as HTMLFormElement;
-    const f = eventBody(form);
-    try { await api("/api/admin/events", { body: f }); toast("Event added"); form.reset(); syncKind(form); loadEventsAdmin(); loadEvents(); }
-    catch (err: any) { toast(err.message, "err"); }
-  });
 
   // ---------- sheet
   $("#appsScript").textContent = APPS_SCRIPT;

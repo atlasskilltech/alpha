@@ -109,7 +109,7 @@ export const rulesButton = (ev: EvRules & { slug?: string }, cls = "btn btn-ghos
   ev.rules ? `<button type="button" class="${cls}" data-rules="${esc(ev.slug || "")}">Rules</button>` : "";
 
 /** Rules text to HTML: lines starting with -, * or • become a list, a line ending in ":" a heading. */
-function rulesHtml(text: string) {
+export function rulesHtml(text: string) {
   const out: string[] = [];
   let list = false;
   for (const raw of text.split("\n")) {
