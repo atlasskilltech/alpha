@@ -1,6 +1,6 @@
 /**
  * Live summary tabs in the connected Google Sheet, next to "Registrations": Dashboard, Scoring, College Records,
- * Colleges and Check-in / QR, the same tables as the admin portal. After a change (registration, delete, points, check-in, college or
+ * Colleges, Check-in / QR and Sponsors, the same tables as the admin portal. After a change (registration, delete, points, check-in, college or
  * event change) the tabs are rewritten in full, at most once every few seconds.
  * The sheet's Apps Script (Google Sheet & Backup tab) must be the version that understands action "tabs".
  */
@@ -87,7 +87,18 @@ export async function buildSheetTabs(): Promise<SheetTab[]> {
       r.team_name || r.name, r.name, collegeName.get(r.college_id) || r.college || "", r.phone || "", r.email || "", people]);
   }
 
-  return [dashboard, scoring, records, collegesTab, checkin];
+  // Sponsor enquiries from the website's sponsor form (newest first), with the status and note set in Admin → Sponsors
+  const SP_TYPE: Record<string, string> = { monetary: "Monetary", barter: "Barter", dual: "Dual" };
+  const SP_STATUS: Record<string, string> = { new: "New", contacted: "Contacted", closed: "Closed" };
+  const sponsors: SheetTab = {
+    name: "Sponsors",
+    headers: ["Received", "Name", "Email", "Phone", "Company", "Type of sponsorship", "Message", "Status", "Note", "Last updated"],
+    rows: (await q("SELECT * FROM alpha_sponsor_enquiries ORDER BY id DESC")).map((r) => [r.created_at || "", r.name || "", r.email || "",
+      r.phone || "", r.company || "", SP_TYPE[r.sponsor_type] || r.sponsor_type || "", r.message || "", SP_STATUS[r.status] || r.status || "",
+      r.note || "", r.updated_at || ""]),
+  };
+
+  return [dashboard, scoring, records, collegesTab, checkin, sponsors];
 }
 
 /** Sends the tabs now (when a sheet is connected). */

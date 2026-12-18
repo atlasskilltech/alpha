@@ -422,7 +422,7 @@ export function AdminPage() {
               </div>
               <div className="card panel">
                 <h3 style={h3}>Your Google Sheet</h3>
-                <p className="muted" style={mutedP}>Tabs: Registrations, Dashboard, Scoring, College Records, Colleges and Check-in / QR, updated live by the website.</p>
+                <p className="muted" style={mutedP}>Tabs: Registrations, Dashboard, Scoring, College Records, Colleges, Check-in / QR and Sponsors, updated live by the website.</p>
                 <div id="sheetOpenBox" style={{ marginBottom: 14 }}></div>
                 <div className="field"><label>Google Sheet link</label><input id="sheetLink" placeholder="https://docs.google.com/spreadsheets/d/…/edit" /></div>
                 <button className="btn btn-ghost btn-sm" id="sheetLinkSave">Save link</button>

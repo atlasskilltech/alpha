@@ -46,8 +46,8 @@ function on(method: string, path: string, fn: Handler) {
 }
 
 // changes that alter the Google Sheet's Dashboard / Scoring / College Records / Colleges tabs
-const SHEET_TRIGGER = /^\/api\/(rep|prnc|admin|checkin|scan)\b/;
-const SHEET_SKIP = /\/(login|logout|forgot|music|gallery|content|countdown|access|sponsors|sheet|users|password|outbox|resend)/;
+const SHEET_TRIGGER = /^\/api\/(rep|prnc|admin|checkin|scan|sponsors)\b/;
+const SHEET_SKIP = /\/(login|logout|forgot|music|gallery|content|countdown|access|sheet|users|password|outbox|resend)/;
 
 export async function handle(req: Request): Promise<Response> {
   const url = new URL(req.url);
@@ -1393,7 +1393,7 @@ on("POST", "/api/admin/sheet/sync", tab("sheet")(async () => {
   const rows = (await q(REG_SQL + " ORDER BY r.created_at")).map(sheetRow);
   for (let i = 0; i < rows.length; i += 200) await pushSheet({ action: "upsert", rows: rows.slice(i, i + 200) });
   later(() => pushSheetTabs());
-  return json({ ok: true, sent: rows.length, note: "Sync running in background (Registrations, Dashboard, Scoring, College Records, Colleges, Check-in / QR). Check status in a few seconds." });
+  return json({ ok: true, sent: rows.length, note: "Sync running in background (Registrations, Dashboard, Scoring, College Records, Colleges, Check-in / QR, Sponsors). Check status in a few seconds." });
 }));
 
 const csvCell = (v: unknown) => { const s = v === null || v === undefined ? "" : String(v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
