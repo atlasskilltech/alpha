@@ -15,7 +15,7 @@ interface EventRow {
   id: number; slug: string; name: string; category: string; kind: EventKind; team_min: number; team_max: number;
   description: string; venue: string; event_date: string; capacity: number; reg_open: number; status: string;
   sort: number; group_name: string; reg_status: RegStatus; archived: number;
-  gender?: string; one_per_college?: number; rules?: string; rules_edited?: number;
+  gender?: string; one_per_college?: number; rules?: string; rules_edited?: number; details_edited?: number;
 }
 interface CollegeRow {
   id: number; code: string; name: string; cl_name: string; cl_email: string; cl_phone: string;
@@ -131,8 +131,9 @@ function syncCatalog(db: DB) {
         reg_status: st as RegStatus, archived: 0 };
       db.events.push(e);
     }
-    Object.assign(e, { name: c.name, category: c.group === "Indoor Sports" ? "Indoor" : "Outdoor", kind: c.kind, team_min: c.team_min,
-      team_max: c.team_max, description: c.sport, capacity: c.capacity, group_name: c.group, sort: i, gender: c.gender,
+    if (!e.details_edited) Object.assign(e, { name: c.name, category: c.group === "Indoor Sports" ? "Indoor" : "Outdoor", kind: c.kind,
+      team_min: c.team_min, team_max: c.team_max, description: c.sport, capacity: c.capacity, group_name: c.group });
+    Object.assign(e, { sort: i, gender: c.gender,
       one_per_college: c.one_per_college ? 1 : 0, rules: e.rules_edited ? e.rules : c.rules, archived: 0 });
   });
   const keep = new Set([...EVENT_CATALOG.map((c) => c.slug), "cl-meet"]);
@@ -676,11 +677,28 @@ on("GET", "/api/admin/events", ({ db }) => eventsPublic(db, true), "admin");
 on("PUT", "/api/admin/events/:id", ({ db, body, params }) => {
   const e = db.events.find((x) => x.id === +params[0]);
   if (!e) return fail(404, "Event not found");
-  if ("description" in body && e.slug !== "cl-meet") fail(400, "Only the status and rules of an event can be changed.");
+  if ("description" in body && e.slug !== "cl-meet") fail(400, "Use the sport name field to change an event's sport line.");
   if ("description" in body) e.description = clean(body.description, 600);
   if ("status" in body) e.status = clean(body.status, 40);
-  if (body.reset_rules) { e.rules = catalogEvent(e.slug)?.rules ?? ""; e.rules_edited = 0; }
+  const def = catalogEvent(e.slug);
+  if (body.reset && def) {
+    Object.assign(e, { name: def.name, description: def.sport, category: def.group === "Indoor Sports" ? "Indoor" : "Outdoor", group_name: def.group,
+      kind: def.kind, team_min: def.team_min, team_max: def.team_max, capacity: def.capacity, rules: def.rules, details_edited: 0, rules_edited: 0 });
+    return { ok: true };
+  }
+  if (body.reset_rules) { e.rules = def?.rules ?? ""; e.rules_edited = 0; }
   else if ("rules" in body) { e.rules = cleanRules(body.rules); e.rules_edited = 1; }
+  if ("name" in body && e.slug !== "cl-meet") {
+    const name = clean(body.name, 80);
+    if (!name) fail(400, "Event name is required");
+    const indoor = String(body.category ?? "").toLowerCase().startsWith("in"), type = String(body.kind ?? "individual");
+    let kind: EventKind = "individual", tmin = 1, tmax = 1;
+    if (type === "doubles") { kind = "team"; tmin = 2; tmax = 2; }
+    else if (type === "team") { kind = "team"; tmin = Math.trunc(Number(body.team_min) || 0); tmax = Math.trunc(Number(body.team_max) || 0); }
+    if (tmin < 1 || tmax < tmin || tmax > 50) fail(400, "Team maximum must be at least the minimum (and 50 at most)");
+    Object.assign(e, { name, description: clean(body.sport, 120), category: indoor ? "Indoor" : "Outdoor", group_name: indoor ? "Indoor Sports" : "Outdoor Sports",
+      kind, team_min: tmin, team_max: tmax, capacity: Math.max(0, Math.trunc(Number(body.capacity) || 0)), details_edited: 1 });
+  }
   return { ok: true };
 }, "admin");
 on("PUT", "/api/admin/events/:id/reg-status", ({ db, body, params }) => {

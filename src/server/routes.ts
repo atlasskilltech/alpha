@@ -1156,22 +1156,45 @@ on("GET", "/api/admin/college-records", tab("records")(async () => {
 // ------------------------------------------------------------------ admin: events & registration window
 on("GET", "/api/admin/events", admin(async () => json(await eventsList(true))));
 
-// The events are fixed (src/lib/eventCatalog.ts): the admin cannot add, delete or edit them, only set their
-// registration status and match status. The one exception is CL Meet's description.
+// The events come from src/lib/eventCatalog.ts: the admin cannot add or delete them. The admin may edit an event's
+// details (name, sport name, category, type, team min / max, cap) and rules, or reset them to the default, and
+// set its registration status and match status. CL Meet: only its description.
 on("PUT", "/api/admin/events/:id", tab("events")(async (c) => {
   const d = await c.body();
   const ev = await one("SELECT slug FROM alpha_events WHERE id=?", [Number(c.p.id)]);
   if (!ev) return json({ error: "Event not found" }, 404);
-  if ("description" in d && ev.slug !== "cl-meet") return json({ error: "Only the status and rules of an event can be changed." }, 400);
+  if ("description" in d && ev.slug !== "cl-meet") return json({ error: "Use the sport name field to change an event's sport line." }, 400);
   if ("description" in d) await run("UPDATE alpha_events SET description=? WHERE id=?", [clean(d.description, 600), Number(c.p.id)]);
   // match status on the Scoring tab (upcoming / live / completed)
   if ("status" in d) await run("UPDATE alpha_events SET status=? WHERE id=?", [clean(d.status, 40), Number(c.p.id)]);
-  // rules: the brochure's text is the default; the admin may edit it, or reset it to the default
+  const id = Number(c.p.id), def = catalogEvent(ev.slug);
+  // Reset to default: every editable field back to the organisers' sheet (eventCatalog.ts)
+  if (truthy(d.reset) && def) {
+    const indoor = def.group === "Indoor Sports";
+    await run(`UPDATE alpha_events SET name=?, description=?, category=?, group_name=?, kind=?, team_min=?, team_max=?, capacity=?, rules=?,
+      details_edited=0, rules_edited=0 WHERE id=?`,
+    [def.name, def.sport, indoor ? "Indoor" : "Outdoor", def.group, def.kind, def.team_min, def.team_max, def.capacity, def.rules, id]);
+    return json({ ok: true });
+  }
   if (truthy(d.reset_rules)) {
-    const def = catalogEvent(ev.slug)?.rules ?? "";
-    await run("UPDATE alpha_events SET rules=?, rules_edited=0 WHERE id=?", [def, Number(c.p.id)]);
+    await run("UPDATE alpha_events SET rules=?, rules_edited=0 WHERE id=?", [def?.rules ?? "", id]);
   } else if ("rules" in d) {
-    await run("UPDATE alpha_events SET rules=?, rules_edited=1 WHERE id=?", [cleanRules(d.rules), Number(c.p.id)]);
+    await run("UPDATE alpha_events SET rules=?, rules_edited=1 WHERE id=?", [cleanRules(d.rules), id]);
+  }
+  // the event's details: name, sport name, category, type, team min / max, entry cap
+  if ("name" in d && ev.slug !== "cl-meet") {
+    const name = clean(d.name, 80), sport = clean(d.sport, 120);
+    if (!name) return json({ error: "Event name is required" }, 400);
+    const indoor = String(d.category ?? "").toLowerCase().startsWith("in");
+    const type = String(d.kind ?? "individual");
+    let kind = "individual", tmin = 1, tmax = 1;
+    if (type === "doubles") { kind = "team"; tmin = 2; tmax = 2; }
+    else if (type === "team") { kind = "team"; tmin = Math.trunc(Number(d.team_min) || 0); tmax = Math.trunc(Number(d.team_max) || 0); }
+    else if (type !== "individual") return json({ error: "Unknown type" }, 400);
+    if (tmin < 1 || tmax < tmin || tmax > 50) return json({ error: "Team maximum must be at least the minimum (and 50 at most)" }, 400);
+    const cap = Math.max(0, Math.trunc(Number(d.capacity) || 0));
+    await run(`UPDATE alpha_events SET name=?, description=?, category=?, group_name=?, kind=?, team_min=?, team_max=?, capacity=?, details_edited=1
+      WHERE id=?`, [name, sport, indoor ? "Indoor" : "Outdoor", indoor ? "Indoor Sports" : "Outdoor Sports", kind, tmin, tmax, cap, id]);
   }
   return json({ ok: true });
 }));

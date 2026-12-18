@@ -1047,3 +1047,4 @@ table.data{overflow-wrap:normal}
   .ar-floor{top:270px}
 }
 @media (prefers-reduced-motion:reduce){ .ar-card,.ar-img,.ar-go{transition:none} .ar-floor{animation:none} }
+@media (min-width:900px){ .ev-settings .wide{grid-column:span 2} }

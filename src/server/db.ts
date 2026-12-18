@@ -91,7 +91,7 @@ const SCHEMA = [
     venue VARCHAR(300) DEFAULT '', event_date VARCHAR(300) DEFAULT '', capacity INT DEFAULT 0,
     reg_open TINYINT DEFAULT 1, status VARCHAR(40) DEFAULT 'upcoming', sort INT DEFAULT 0,
     group_name VARCHAR(120) DEFAULT '', reg_status VARCHAR(20) DEFAULT 'coming_soon', archived TINYINT DEFAULT 0,
-    gender VARCHAR(10) DEFAULT 'open', one_per_college TINYINT DEFAULT 0, rules TEXT NULL, rules_edited TINYINT DEFAULT 0,
+    gender VARCHAR(10) DEFAULT 'open', one_per_college TINYINT DEFAULT 0, rules TEXT NULL, rules_edited TINYINT DEFAULT 0, details_edited TINYINT DEFAULT 0,
     CHECK (kind IN ('individual','team','pair'))
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS alpha_colleges (
@@ -161,7 +161,7 @@ const FIRST_SUPER_ADMIN = "faizan.shaikh@atlasuniversity.edu.in";
  * new one (so it really was ALPHA's). Old tables are never changed or dropped.
  */
 const PREFIXED = ["events", "colleges", "registrations", "outbox", "settings", "paragraphs", "admin_users"];
-const LATER_COLUMNS = ["gender", "one_per_college", "rules", "rules_edited"];
+const LATER_COLUMNS = ["gender", "one_per_college", "rules", "rules_edited", "details_edited"];
 async function copyUnprefixedTables(c: PoolConnection) {
   const [done] = await c.query<RowDataPacket[]>("SELECT 1 FROM alpha_settings WHERE `key`='copied_unprefixed_tables'");
   if (done.length) return;
@@ -195,8 +195,8 @@ async function copyUnprefixedTables(c: PoolConnection) {
 }
 
 /**
- * The events are fixed (src/lib/eventCatalog.ts). Each start-up writes the list into alpha_events: everything but
- * the status the admin set comes from the list. Events that are not in the list (and not CL Meet) are removed;
+ * The events and their defaults live in src/lib/eventCatalog.ts. Each start-up writes the list into alpha_events,
+ * keeping the status the admin set and any details or rules the admin edited. Events that are not in the list (and not CL Meet) are removed;
  * one that already has registrations is archived instead, so no registration is ever lost.
  */
 async function syncCatalog(c: PoolConnection) {
@@ -205,7 +205,9 @@ async function syncCatalog(c: PoolConnection) {
     const vals = [e.name, cat, e.kind, e.team_min, e.team_max, e.sport, e.capacity, e.group, i, e.gender, e.one_per_college ? 1 : 0, e.rules];
     const [row] = await c.query<RowDataPacket[]>("SELECT id FROM alpha_events WHERE slug=?", [e.slug]);
     if (row.length) {
-      await c.query(`UPDATE alpha_events SET name=?, category=?, kind=?, team_min=?, team_max=?, description=?, capacity=?, group_name=?,
+      // fields the admin edited are kept (details_edited: name, sport, category, type, team size, cap; rules_edited: rules)
+      const keepIf = (col: string) => `${col}=IF(details_edited=1, ${col}, ?)`;
+      await c.query(`UPDATE alpha_events SET ${["name", "category", "kind", "team_min", "team_max", "description", "capacity", "group_name"].map(keepIf).join(", ")},
         sort=?, gender=?, one_per_college=?, rules=IF(rules_edited=1, rules, ?), archived=0 WHERE id=?`, [...vals, row[0].id]);
     } else {
       await c.query(`INSERT INTO alpha_events (name,category,kind,team_min,team_max,description,capacity,group_name,sort,gender,one_per_college,rules,slug,reg_status,reg_open,archived)
@@ -248,7 +250,7 @@ async function initDb() {
       ["alpha_events", "gender", "VARCHAR(10) DEFAULT 'open'"], ["alpha_events", "one_per_college", "TINYINT DEFAULT 0"],
       ["alpha_events", "rules", "TEXT NULL"],
       // 1 once the admin edits an event's rules: start-up then keeps them instead of the brochure's
-      ["alpha_events", "rules_edited", "TINYINT DEFAULT 0"], ["alpha_registrations", "gender", "VARCHAR(2) DEFAULT ''"],
+      ["alpha_events", "rules_edited", "TINYINT DEFAULT 0"], ["alpha_events", "details_edited", "TINYINT DEFAULT 0"], ["alpha_registrations", "gender", "VARCHAR(2) DEFAULT ''"],
     ];
     for (const [table, col, def] of added) {
       const [have] = await c.query<RowDataPacket[]>(

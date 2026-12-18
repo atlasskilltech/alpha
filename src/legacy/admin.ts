@@ -599,8 +599,37 @@ export function initAdmin(scope: Scope) {
   });
 
   // ---------- events & registration window
-  // The events are fixed (src/lib/eventCatalog.ts): here the admin only sets each one's status.
-  async function loadEventsAdmin() {
+  // The events come from src/lib/eventCatalog.ts (the organisers' sheets). Here the admin sets each one's status and
+  // may edit its name, sport name, category, type, team min / max, entry cap and rules, or reset them to the default.
+  const typeOf = (e: any) => (e.kind === "individual" ? "individual" : e.team_min === 2 && e.team_max === 2 ? "doubles" : "team");
+  const opt = (v: string, l: string, cur: string) => `<option value="${v}" ${v === cur ? "selected" : ""}>${l}</option>`;
+  function editForm(e: any) {
+    const edited = e.details_edited || e.rules_edited, cat = e.group_name === "Indoor Sports" ? "Indoor" : "Outdoor", type = typeOf(e);
+    return `<details class="ev-edit" style="grid-column:1/-1;margin-top:2px"><summary class="muted" style="cursor:pointer;font-size:.86rem">Edit event &amp; rules${edited ? ' <span class="pill" style="font-size:.66rem;padding:2px 8px">Edited</span>' : ""}</summary>
+      <form class="ev-settings" data-evedit="${e.id}" novalidate>
+        <div class="field wide"><label>Event Name</label><input name="name" maxlength="80" required value="${esc(e.name)}"></div>
+        <div class="field wide"><label>Sports Name</label><input name="sport" maxlength="120" value="${esc(e.description || "")}"></div>
+        <div class="field"><label>Category</label><select name="category">${opt("Indoor", "Indoor", cat)}${opt("Outdoor", "Outdoor", cat)}</select></div>
+        <div class="field"><label>Type</label><select name="kind" data-kindsel>${opt("individual", "Solo (1 player)", type)}${opt("doubles", "Doubles (pair of 2)", type)}${opt("team", "Team", type)}</select></div>
+        <div class="field" data-team-only><label>Team Minimum</label><input name="team_min" type="number" min="1" max="50" value="${e.team_min}"></div>
+        <div class="field" data-team-only><label>Team Maximum</label><input name="team_max" type="number" min="1" max="50" value="${e.team_max}"></div>
+        <div class="field"><label>Event Cap (0 = no limit)</label><input name="capacity" type="number" min="0" value="${e.capacity || 0}"></div>
+        <div class="field full"><label>Rules: one per line. Start a line with <b>-</b> for a bullet; end a line with <b>:</b> for a heading.</label>
+          <textarea name="rules" rows="10" maxlength="8000" data-rules-text="${e.id}">${esc(e.rules || "")}</textarea></div>
+        <div class="field full"><label>Rules preview</label><div class="rules-body ev-rules-preview" data-rules-preview="${e.id}">${rulesHtml(e.rules || "") || '<p class="muted">No rules.</p>'}</div></div>
+        <div class="full" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <button class="btn btn-primary btn-sm">Save</button>
+          ${edited ? `<button class="btn btn-ghost btn-sm" type="button" data-evreset="${e.id}">Reset to default</button>` : ""}
+          ${e.registered ? `<span class="muted" style="font-size:.8rem">${e.registered} already registered: team size changes apply to new registrations and edits.</span>` : ""}
+        </div>
+      </form></details>`;
+  }
+  /** Team min / max only for a team. */
+  function syncKind(form: HTMLElement) {
+    const team = form.querySelector<HTMLSelectElement>('[name="kind"]')!.value === "team";
+    form.querySelectorAll<HTMLElement>("[data-team-only]").forEach((el) => { el.hidden = !team; });
+  }
+  async function loadEventsAdmin(reopen?: string) {
     EVENTS = await api("/api/admin/events");
     if (!alive) return;
     $("#eventsAdmin").innerHTML = EVENTS.map((e) => `
@@ -612,39 +641,46 @@ export function initAdmin(scope: Scope) {
           ${STATUS_OPTS.map(([v, l]) => `<option value="${v}" ${e.reg_status === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         ${e.slug === "cl-meet" ? `<details style="grid-column:1/-1;margin-top:6px"><summary class="muted" style="cursor:pointer;font-size:.9rem">Description</summary>
           <textarea data-desc="${e.id}" rows="3" style="width:100%;margin:8px 0">${esc(e.description || "")}</textarea>
-          <button class="btn btn-ghost btn-sm" data-descsave="${e.id}">Save description</button></details>`
-        : `<details class="ev-rules" style="grid-column:1/-1;margin-top:2px"><summary class="muted" style="cursor:pointer;font-size:.86rem">Rules${e.rules_edited ? ' <span class="pill" style="font-size:.66rem;padding:2px 8px">Edited</span>' : ""}</summary>
-          <div class="rules-body" style="margin-top:8px" data-rules-preview="${e.id}">${rulesHtml(e.rules || "") || '<p class="muted">No rules.</p>'}</div>
-          <label class="muted" style="display:block;font-size:.8rem;margin:14px 0 6px">Edit rules: one per line. Start a line with <b>-</b> for a bullet; end a line with <b>:</b> for a heading.</label>
-          <textarea data-rules-text="${e.id}" rows="10" maxlength="8000" style="width:100%">${esc(e.rules || "")}</textarea>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
-            <button class="btn btn-primary btn-sm" type="button" data-rules-save="${e.id}">Save rules</button>
-            ${e.rules_edited ? `<button class="btn btn-ghost btn-sm" type="button" data-rules-reset="${e.id}">Reset to default</button>` : ""}
-          </div></details>`}
+          <button class="btn btn-ghost btn-sm" data-descsave="${e.id}">Save description</button></details>` : editForm(e)}
       </div>`).join("");
+    document.querySelectorAll<HTMLFormElement>("#eventsAdmin [data-evedit]").forEach(syncKind);
+    if (reopen) document.querySelector(`[data-evedit="${reopen}"]`)?.closest("details")?.setAttribute("open", "");
   }
   scope.on($("#eventsAdmin"), "change", async (e: Event) => {
+    const k = (e.target as Element).closest<HTMLSelectElement>("[data-kindsel]");
+    if (k) { syncKind(k.form!); return; }
     const r = (e.target as Element).closest<HTMLSelectElement>("[data-regstatus]"); if (!r) return;
     try { await api(`/api/admin/events/${r.dataset.regstatus}/reg-status`, { method: "PUT", body: { status: r.value } }); toast("Status updated"); loadEventsAdmin(); loadEvents(); }
     catch (err: any) { toast(err.message, "err"); }
   });
-  // rules: edit, preview as you type, save, or go back to the brochure's text
   scope.on($("#eventsAdmin"), "input", (e: Event) => {
     const ta = (e.target as Element).closest<HTMLTextAreaElement>("[data-rules-text]"); if (!ta) return;
     const pv = document.querySelector<HTMLElement>(`[data-rules-preview="${ta.dataset.rulesText}"]`);
     if (pv) pv.innerHTML = rulesHtml(ta.value) || '<p class="muted">No rules.</p>';
   });
+  scope.on($("#eventsAdmin"), "submit", async (e: Event) => {
+    const form = (e.target as Element).closest<HTMLFormElement>("[data-evedit]"); if (!form) return;
+    e.preventDefault();
+    const id = form.dataset.evedit!, ev = EVENTS.find((x) => String(x.id) === id);
+    const f: Record<string, any> = Object.fromEntries(new FormData(form));
+    const body: Record<string, any> = {};
+    // send only what changed, so an untouched part keeps following the default
+    const details = ["name", "sport", "category", "kind", "team_min", "team_max", "capacity"];
+    const now = { name: ev.name, sport: ev.description || "", category: ev.group_name === "Indoor Sports" ? "Indoor" : "Outdoor", kind: typeOf(ev),
+      team_min: String(ev.team_min), team_max: String(ev.team_max), capacity: String(ev.capacity || 0) } as Record<string, string>;
+    if (details.some((k) => String(f[k] ?? "") !== now[k] && !(k.startsWith("team_") && f.kind !== "team"))) details.forEach((k) => { body[k] = f[k]; });
+    if (String(f.rules).replace(/\r/g, "") !== (ev.rules || "")) body.rules = f.rules;
+    if (!Object.keys(body).length) { toast("Nothing changed"); return; }
+    const btn = form.querySelector<HTMLButtonElement>("button")!; btn.disabled = true;
+    try { await api(`/api/admin/events/${id}`, { method: "PUT", body }); toast("Event saved"); await loadEventsAdmin(id); loadEvents(); }
+    catch (err: any) { toast(err.message, "err"); btn.disabled = false; }
+  });
   scope.on($("#eventsAdmin"), "click", async (e: Event) => {
-    const el = e.target as Element;
-    const sv = el.closest<HTMLButtonElement>("[data-rules-save]"), rs = el.closest<HTMLButtonElement>("[data-rules-reset]");
-    if (!sv && !rs) return;
-    const id = (sv || rs)!.dataset.rulesSave || (sv || rs)!.dataset.rulesReset;
-    if (rs && !confirm("Put back the default rules from the brochure? Your edits to this event's rules are lost.")) return;
-    const body = sv ? { rules: document.querySelector<HTMLTextAreaElement>(`[data-rules-text="${id}"]`)!.value } : { reset_rules: 1 };
-    (sv || rs)!.disabled = true;
-    try { await api(`/api/admin/events/${id}`, { method: "PUT", body }); toast(sv ? "Rules saved" : "Default rules restored"); await loadEventsAdmin(); loadEvents();
-      document.querySelector<HTMLDetailsElement>(`[data-rules-text="${id}"]`)?.closest("details")?.setAttribute("open", ""); }
-    catch (err: any) { toast(err.message, "err"); (sv || rs)!.disabled = false; }
+    const rs = (e.target as Element).closest<HTMLButtonElement>("[data-evreset]"); if (!rs) return;
+    if (!confirm("Put back the default name, sport name, category, type, team size, cap and rules from the organisers' sheet? Your edits to this event are lost.")) return;
+    rs.disabled = true;
+    try { await api(`/api/admin/events/${rs.dataset.evreset}`, { method: "PUT", body: { reset: 1 } }); toast("Default restored"); await loadEventsAdmin(rs.dataset.evreset); loadEvents(); }
+    catch (err: any) { toast(err.message, "err"); rs.disabled = false; }
   });
   async function setWindow(open: boolean) {
     await api("/api/admin/registration-window", { body: { open } });

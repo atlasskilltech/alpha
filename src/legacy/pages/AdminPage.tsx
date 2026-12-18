@@ -213,7 +213,7 @@ export function AdminPage() {
             </div>
             <div className="card panel">
               <h3 style={h3}>Events</h3>
-              <p className="muted" style={mutedP}>The events, their team sizes, who can play and entry limits are fixed from the brochure. Here you choose each event&apos;s status (<b>Hidden</b> takes it off the website) and can edit its rules. The brochure&apos;s rules are the default: <b>Reset to default</b> puts them back.</p>
+              <p className="muted" style={mutedP}>Set each event&apos;s status (<b>Hidden</b> takes it off the website). Under <b>Edit event &amp; rules</b> you can change the event name, sports name, category, type, team minimum / maximum, event cap and rules. The organisers&apos; sheet is the default: <b>Reset to default</b> puts it back. Who can play (boys / girls / mixed) and one entry per college stay as in the sheet.</p>
               <div id="eventsAdmin" style={{ marginTop: 12 }}></div>
             </div>
           </section>
