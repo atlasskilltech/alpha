@@ -11,21 +11,21 @@ export type Sport =
 
 // first match wins: more specific names come before general ones (FIFA before football)
 const MATCH: [Sport, RegExp][] = [
-  ["table-tennis", /table[\s-]?tennis|ping[\s-]?pong|\btt\b/],
-  ["f1-simulator", /\bf1\b|simulator|racing|formula/],
+  ["table-tennis", /table[\s-]?tennis|ping[\s-]?pong|\btt\b|spin\s*(&|and)\s*smash/],
+  ["f1-simulator", /\bf1\b|simulator|racing|formula|overdrive/],
   ["fifa", /fifa|e-?football|\bpes\b|\bfc ?2\d\b/],
-  ["valorant", /valorant|counter[\s-]?strike|\bcs ?2\b|\bcsgo\b/],
+  ["valorant", /valorant|counter[\s-]?strike|\bcs ?2\b|\bcsgo\b|5\s?v\s?5/],
   ["bgmi", /bgmi|pubg|free[\s-]?fire|battle(ground|\s?royale)/],
-  ["pool", /\bpool\b|billiard|snooker/],
+  ["pool", /\bpool\b|billiard|snooker|\bcue\b/],
   ["laser-tag", /laser/],
   ["vr-arcade", /\bvr\b|arcade|virtual/],
   ["1v1", /\b1\s?v\s?1\b/],
-  ["pickleball", /pickle|padel/],
+  ["pickleball", /pickle|padel|dink|rally royale/],
   ["basketball", /basket/],
   ["badminton", /badminton|shuttle/],
   ["spikeball", /spike|roundnet/],
-  ["cricket", /cricket/],
-  ["football", /football|futsal|soccer/],
+  ["cricket", /cricket|beyond the boundary|six[\s-]a[\s-]side/],
+  ["football", /football|futsal|soccer|last whistle/],
 ];
 
 /** Sports with a photo from the organisers. The others show the scene on the themed gradient. */
@@ -41,9 +41,12 @@ const FOCUS: Partial<Record<Sport, string>> = {
   "1v1": "60% 50%", spikeball: "40% 70%",
 };
 
-export function sportOf(ev: { slug?: string; name?: string }): Sport | null {
-  const s = `${ev.slug || ""} ${ev.name || ""}`.toLowerCase();
-  for (const [k, re] of MATCH) if (re.test(s)) return k;
+export function sportOf(ev: { slug?: string; name?: string; description?: string }): Sport | null {
+  // slug and name first; the description only when they name no sport (e.g. "Rally Royale" + "Padel mixed doubles")
+  for (const s of [`${ev.slug || ""} ${ev.name || ""}`, ev.description || ""]) {
+    const t = s.toLowerCase();
+    for (const [k, re] of MATCH) if (re.test(t)) return k;
+  }
   return null;
 }
 

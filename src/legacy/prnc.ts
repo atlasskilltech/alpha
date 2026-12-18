@@ -4,7 +4,8 @@
  * add participants event by event (kept in a review list on the server), review, final submit, and see or change
  * what was submitted until registration closes. Server side: the PRNC section of src/server/routes.ts.
  */
-import { api, esc, kindLabel, Scope, statusPill, toast } from "./common";
+import { api, esc, kindLabel, rulesButton, Scope, showRules, statusPill, tagsHtml, toast } from "./common";
+import { asksGender, effectiveGender } from "@/lib/eventRules";
 
 export function initPrnc(scope: Scope) {
   let ME: any = null, EVENTS: any[] = [], DRAFTS: any[] = [], REGS: any[] = [];
@@ -126,11 +127,14 @@ export function initPrnc(scope: Scope) {
         <h3>${esc(e.name)}</h3>
         <div class="ev-meta"><span class="pill">${esc(kindLabel(e))}</span>
           ${d ? `<span class="pill open">${d} registered</span>` : ""}${r ? `<span class="pill pr-pill-review">${r} in review</span>` : ""}</div>
-        <button class="btn ${e.reg_open ? "btn-primary" : "btn-ghost"}" data-add="${e.id}" ${e.reg_open ? "" : "disabled"}>${e.reg_open ? (e.kind === "team" ? "+ Add a team" : "+ Add a participant") : esc(e.status_label || "Coming Soon")}</button>
+        ${tagsHtml(e)}
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${rulesButton(e)}<button class="btn ${e.reg_open ? "btn-primary" : "btn-ghost"}" data-add="${e.id}" ${e.reg_open ? "" : "disabled"}>${e.reg_open ? (e.kind === "team" ? "+ Add a team" : "+ Add a participant") : esc(e.status_label || "Coming Soon")}</button></div>
       </article>`;
     }).join("") || `<p class="muted">No events here yet.</p>`;
   }
   scope.on($("#prEvents"), "click", (e: Event) => {
+    const rl = (e.target as HTMLElement).closest<HTMLElement>("[data-rules]");
+    if (rl) { const ev = EVENTS.find((x) => x.slug === rl.dataset.rules); if (ev) showRules(ev); return; }
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-add]"); if (!b) return;
     const ev = EVENTS.find((x) => String(x.id) === b.dataset.add);
     if (ev) openModal({ mode: "new", ev });
@@ -143,7 +147,12 @@ export function initPrnc(scope: Scope) {
     modal?.remove(); modal = null; document.body.style.overflow = "";
     offKey?.(); offKey = null;
   }
-  function personFields(label: string, p: any = {}) {
+  function genderPick(name: string, value = "") {
+    return `<div class="field"><label>Gender *</label><div class="gender-pick">
+      <label><input type="radio" name="${name}" value="M" ${value === "M" ? "checked" : ""} required> Male</label>
+      <label><input type="radio" name="${name}" value="F" ${value === "F" ? "checked" : ""}> Female</label></div></div>`;
+  }
+  function personFields(label: string, p: any = {}, gender = false) {
     return `<fieldset class="person" data-prefix="participant">
       <div class="section-title" style="margin-top:0">${label}</div>
       <div class="grid2">
@@ -152,15 +161,20 @@ export function initPrnc(scope: Scope) {
       </div>
       <div class="field"><label>Email *</label><input name="email" type="email" maxlength="160" value="${esc(p.email || "")}" required></div>
       <div class="field"><label>Department &amp; year</label><input name="dept_year" maxlength="60" placeholder="e.g. BBA · 2nd year" value="${esc(p.dept_year || "")}"></div>
+      ${gender ? genderPick("p_gender", p.gender || "") : ""}
     </fieldset>`;
   }
   function openModal(ed: Edit) {
     closeModal();
     const ev = ed.ev, data = ed.data || {};
-    const team = ev.kind === "team";
-    let members: { name: string; phone: string }[] = team
-      ? (data.members?.length ? data.members.map((m: any) => ({ name: m.name || "", phone: m.phone || "" })) : Array.from({ length: Math.max(0, ev.team_min - 1) }, () => ({ name: "", phone: "" })))
+    const team = ev.kind === "team", askG = asksGender(ev), g = effectiveGender(ev);
+    let members: { name: string; phone: string; gender: string }[] = team
+      ? (data.members?.length ? data.members.map((m: any) => ({ name: m.name || "", phone: m.phone || "", gender: m.gender || "" }))
+        : Array.from({ length: Math.max(0, ev.team_min - 1) }, () => ({ name: "", phone: "", gender: "" })))
       : [];
+    const gNote = [g === "male" ? "This event is for boys only." : g === "female" ? "This event is for girls only."
+      : askG ? (ev.team_min === 2 && ev.team_max === 2 ? "Mixed event: 1 male + 1 female." : "Mixed event: at least 1 male and 1 female player.") : "",
+    ev.one_per_college ? `Only one ${team ? "team" : "entry"} per college.` : ""].filter(Boolean).join(" ");
     const title = ed.mode === "new" ? "Add to review list" : ed.mode === "draft" ? "Change entry" : "Change registration";
     const btnText = ed.mode === "new" ? "Add to review list" : "Save changes";
     modal = document.createElement("div");
@@ -170,10 +184,11 @@ export function initPrnc(scope: Scope) {
       <div class="eyebrow">${esc(title)}</div>
       <h2 class="pr-modal-h">${esc(ev.name)}</h2>
       <p class="muted" style="margin-bottom:18px">${esc(kindLabel(ev))} · ${esc(ME.college)}</p>
+      ${gNote ? `<div class="pr-note">${esc(gNote)}</div>` : ""}
       ${ed.mode === "reg" ? `<div class="pr-note">If you change the participant${team ? " (captain)" : ""}, the new person gets a new QR entry pass by email and the old pass stops working.</div>` : ""}
       <form id="entryForm" novalidate>
         ${team ? `<div class="field"><label>Team name *</label><input name="team_name" maxlength="80" value="${esc(data.team_name || "")}" required></div>` : ""}
-        ${personFields(team ? "Captain details" : "Participant details", data.participant)}
+        ${personFields(team ? "Captain details" : "Participant details", data.participant, askG)}
         ${team ? `<div class="section-title">Players</div><div id="members"></div>
           <button type="button" class="btn btn-ghost btn-sm" id="addMember">+ Add player</button>
           <p class="muted" style="font-size:.85rem;margin:12px 0 18px" id="sizeHint"></p>` : ""}
@@ -187,13 +202,15 @@ export function initPrnc(scope: Scope) {
     document.body.style.overflow = "hidden";
     const m = modal;
     const readMembers = () => [...m.querySelectorAll<HTMLElement>(".member")].map((row) => ({
-      name: row.querySelector<HTMLInputElement>('[name="m_name"]')!.value, phone: row.querySelector<HTMLInputElement>('[name="m_phone"]')!.value }));
+      name: row.querySelector<HTMLInputElement>('[name="m_name"]')!.value, phone: row.querySelector<HTMLInputElement>('[name="m_phone"]')!.value,
+      gender: row.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value || "" }));
     const draw = () => {
       if (!team) return;
       m.querySelector("#members")!.innerHTML = members.map((p, i) => `<div class="member"><div class="member-head"><span>Player ${i + 2}</span>
         <button type="button" class="btn btn-ghost btn-sm" data-remove="${i}" ${members.length + 1 <= ev.team_min ? "disabled" : ""}>Remove</button></div>
         <div class="grid2"><div class="field" style="margin:0"><label>Name *</label><input name="m_name" maxlength="120" value="${esc(p.name)}" required></div>
-        <div class="field" style="margin:0"><label>Phone</label><input name="m_phone" inputmode="tel" maxlength="20" value="${esc(p.phone)}"></div></div></div>`).join("");
+        <div class="field" style="margin:0"><label>Phone</label><input name="m_phone" inputmode="tel" maxlength="20" value="${esc(p.phone)}"></div></div>
+        ${askG ? genderPick(`m_gender_${i}`, p.gender) : ""}</div>`).join("");
       m.querySelector("#sizeHint")!.textContent = `Players: ${members.length + 1} of ${ev.team_min}–${ev.team_max} (captain included)`;
       m.querySelector<HTMLButtonElement>("#addMember")!.disabled = members.length + 1 >= ev.team_max;
     };
@@ -201,7 +218,7 @@ export function initPrnc(scope: Scope) {
     m.addEventListener("click", (e) => {
       const t = e.target as HTMLElement;
       if (t === m || t.closest("[data-close]")) { closeModal(); return; }
-      if (t.id === "addMember" && members.length + 1 < ev.team_max) { members = readMembers(); members.push({ name: "", phone: "" }); draw(); }
+      if (t.id === "addMember" && members.length + 1 < ev.team_max) { members = readMembers(); members.push({ name: "", phone: "", gender: "" }); draw(); }
       const rm = t.closest<HTMLElement>("[data-remove]");
       if (rm && members.length + 1 > ev.team_min) { members = readMembers(); members.splice(Number(rm.dataset.remove), 1); draw(); }
     });
@@ -216,11 +233,13 @@ export function initPrnc(scope: Scope) {
     if (!form.checkValidity()) { form.reportValidity(); return; }
     const fs = form.querySelector('[data-prefix="participant"]')!;
     const g = (n: string) => (fs.querySelector<HTMLInputElement>(`[name="${n}"]`)?.value || "").trim();
-    const payload: any = { event: ed.ev.slug, participant: { name: g("name"), phone: g("phone"), email: g("email"), dept_year: g("dept_year") } };
+    const payload: any = { event: ed.ev.slug, participant: { name: g("name"), phone: g("phone"), email: g("email"), dept_year: g("dept_year"),
+      gender: fs.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value || "" } };
     if (ed.ev.kind === "team") {
       payload.team_name = form.querySelector<HTMLInputElement>('[name="team_name"]')!.value.trim();
       payload.members = [...form.querySelectorAll<HTMLElement>(".member")].map((row) => ({
-        name: row.querySelector<HTMLInputElement>('[name="m_name"]')!.value.trim(), phone: row.querySelector<HTMLInputElement>('[name="m_phone"]')!.value.trim() }));
+        name: row.querySelector<HTMLInputElement>('[name="m_name"]')!.value.trim(), phone: row.querySelector<HTMLInputElement>('[name="m_phone"]')!.value.trim(),
+        gender: row.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value || "" }));
     }
     const btn = form.querySelector<HTMLButtonElement>("#entryBtn")!, label = btn.textContent;
     btn.disabled = true; btn.textContent = "Saving…";
@@ -348,7 +367,7 @@ export function initPrnc(scope: Scope) {
     if (ed) {
       const r = REGS.find((x) => String(x.id) === ed.dataset.redit);
       const ev = r && EVENTS.find((x) => x.id === r.event_id);
-      if (r && ev) openModal({ mode: "reg", ev, id: r.id, data: { participant: { name: r.name, email: r.email, phone: r.phone, dept_year: r.dept_year }, team_name: r.team_name, members: r.members } });
+      if (r && ev) openModal({ mode: "reg", ev, id: r.id, data: { participant: { name: r.name, email: r.email, phone: r.phone, dept_year: r.dept_year, gender: r.gender }, team_name: r.team_name, members: r.members } });
     }
     if (del) {
       if (!confirm(`Remove ${del.dataset.ref}? Its QR pass stops working. This cannot be undone.`)) return;

@@ -90,6 +90,7 @@ const SCHEMA = [
     venue VARCHAR(300) DEFAULT '', event_date VARCHAR(300) DEFAULT '', capacity INT DEFAULT 0,
     reg_open TINYINT DEFAULT 1, status VARCHAR(40) DEFAULT 'upcoming', sort INT DEFAULT 0,
     group_name VARCHAR(120) DEFAULT '', reg_status VARCHAR(20) DEFAULT 'coming_soon', archived TINYINT DEFAULT 0,
+    gender VARCHAR(10) DEFAULT 'open', one_per_college TINYINT DEFAULT 0, rules TEXT NULL,
     CHECK (kind IN ('individual','team','pair'))
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS alpha_colleges (
@@ -106,7 +107,7 @@ const SCHEMA = [
     event_id INT NOT NULL, college_id INT NULL, registered_by VARCHAR(255) DEFAULT '',
     name VARCHAR(255) NOT NULL, email VARCHAR(255) NOT NULL, phone VARCHAR(40) DEFAULT '', college VARCHAR(255) DEFAULT '',
     dept_year VARCHAR(120) DEFAULT '', team_name VARCHAR(255) DEFAULT '', members MEDIUMTEXT,
-    points DOUBLE NULL, checked_in_at VARCHAR(32) NULL, created_at VARCHAR(32) NOT NULL,
+    points DOUBLE NULL, checked_in_at VARCHAR(32) NULL, created_at VARCHAR(32) NOT NULL, gender VARCHAR(2) DEFAULT '',
     INDEX (email), INDEX (college_id),
     CONSTRAINT fk_alpha_reg_event FOREIGN KEY (event_id) REFERENCES alpha_events(id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
@@ -177,6 +178,7 @@ export const SEED_EVENTS: [string, string, string, string, number, number, strin
  * new one (so it really was ALPHA's). Old tables are never changed or dropped.
  */
 const PREFIXED = ["events", "colleges", "registrations", "outbox", "settings", "paragraphs", "admin_users"];
+const LATER_COLUMNS = ["gender", "one_per_college", "rules"];
 async function copyUnprefixedTables(c: PoolConnection) {
   const [done] = await c.query<RowDataPacket[]>("SELECT 1 FROM alpha_settings WHERE `key`='copied_unprefixed_tables'");
   if (done.length) return;
@@ -192,7 +194,9 @@ async function copyUnprefixedTables(c: PoolConnection) {
         const cols = async (name: string) => (await c.query<RowDataPacket[]>(
           "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?", [name]))[0]
           .map((r) => String(r.COLUMN_NAME));
-        const want = await cols(`alpha_${t}`), have = new Set(await cols(t));
+        // columns added after the rename are not in the old tables: they keep their defaults
+        const have = new Set(await cols(t));
+        const want = (await cols(`alpha_${t}`)).filter((col) => have.has(col) || !LATER_COLUMNS.includes(col));
         if (!want.every((col) => have.has(col))) { console.log(`[alpha] ${t}: not ALPHA's table, not copied`); continue; }
         const list = want.map((col) => `\`${col}\``).join(", ");
         const [r] = await c.query<ResultSetHeader>(`INSERT IGNORE INTO \`alpha_${t}\` (${list}) SELECT ${list} FROM \`${t}\``);
@@ -231,10 +235,17 @@ async function initDb() {
       }
     }
     // Columns added after the first release (tables created earlier don't have them yet).
-    for (const [col, def] of [["tabs", "TEXT NULL"], ["college_id", "INT NULL"], ["rep_role", "VARCHAR(5) DEFAULT ''"]]) {
+    const added: [string, string, string][] = [
+      ["alpha_admin_users", "tabs", "TEXT NULL"], ["alpha_admin_users", "college_id", "INT NULL"],
+      ["alpha_admin_users", "rep_role", "VARCHAR(5) DEFAULT ''"],
+      // event settings set in the admin: who may play, one entry per college, rules
+      ["alpha_events", "gender", "VARCHAR(10) DEFAULT 'open'"], ["alpha_events", "one_per_college", "TINYINT DEFAULT 0"],
+      ["alpha_events", "rules", "TEXT NULL"], ["alpha_registrations", "gender", "VARCHAR(2) DEFAULT ''"],
+    ];
+    for (const [table, col, def] of added) {
       const [have] = await c.query<RowDataPacket[]>(
-        "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='alpha_admin_users' AND COLUMN_NAME=?", [col]);
-      if (!have.length) await c.query(`ALTER TABLE alpha_admin_users ADD COLUMN ${col} ${def}`);
+        "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?", [table, col]);
+      if (!have.length) await c.query(`ALTER TABLE \`${table}\` ADD COLUMN ${col} ${def}`);
     }
     const [admins] = await c.query<RowDataPacket[]>("SELECT 1 FROM alpha_admin_users LIMIT 1");
     if (!admins.length) {

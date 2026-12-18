@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // CL / ACL portal: log in, register participants for own college only, see and manage own list.
 // Port of the original static/rep.js.
-import { api, esc, kindLabel, Scope, statusPill, toast } from "./common";
+import { api, esc, kindLabel, rulesButton, Scope, showRules, statusPill, tagsHtml, toast } from "./common";
+import { asksGender, effectiveGender } from "@/lib/eventRules";
 import { celebrate } from "./celebrate";
 
 export function initRep(scope: Scope) {
@@ -91,16 +92,25 @@ export function initRep(scope: Scope) {
       <h3>${esc(e.name)}</h3>
       
       <div class="ev-meta"><span class="pill">${esc(kindLabel(e))}</span></div>
-      <button class="btn ${e.reg_open ? "btn-primary" : "btn-ghost"}" data-open="${e.slug}" ${e.reg_open ? "" : "disabled"}>${e.reg_open ? "Register" : esc(e.status_label || "Coming Soon")}</button>
+      ${tagsHtml(e)}
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${rulesButton(e)}<button class="btn ${e.reg_open ? "btn-primary" : "btn-ghost"}" data-open="${e.slug}" ${e.reg_open ? "" : "disabled"}>${e.reg_open ? "Register" : esc(e.status_label || "Coming Soon")}</button></div>
     </article>`).join("");
   }
   scope.on($("#repEvents"), "click", (e: Event) => {
+    const r = (e.target as HTMLElement).closest<HTMLElement>("[data-rules]");
+    if (r) { const ev = EVENTS.find((x) => x.slug === r.dataset.rules); if (ev) showRules(ev); return; }
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-open]"); if (!b) return;
     openForm(EVENTS.find((x) => x.slug === b.dataset.open));
   });
 
   // ---------- form
-  function personFields(prefix: string, label: string, p: any = {}, readonly = false) {
+  /** Male / Female choice, asked only for mixed events. */
+  function genderPick(name: string, value = "") {
+    return `<div class="field"><label>Gender *</label><div class="gender-pick">
+      <label><input type="radio" name="${name}" value="M" ${value === "M" ? "checked" : ""} required> Male</label>
+      <label><input type="radio" name="${name}" value="F" ${value === "F" ? "checked" : ""}> Female</label></div></div>`;
+  }
+  function personFields(prefix: string, label: string, p: any = {}, readonly = false, gender = false) {
     const ro = readonly ? "readonly" : "";
     return `<fieldset class="person" data-prefix="${prefix}">
     <div class="section-title" style="margin-top:0">${label}</div>
@@ -110,14 +120,22 @@ export function initRep(scope: Scope) {
     </div>
     <div class="field"><label>Email *</label><input name="email" type="email" value="${esc(p.email || "")}" ${ro} required></div>
     <div class="field"><label>Department &amp; year</label><input name="dept_year" placeholder="e.g. CSE · 2nd year" value="${esc(p.dept_year || "")}"></div>
+    ${gender ? genderPick(`${prefix}_gender`, p.gender) : ""}
   </fieldset>`;
   }
-  function memberRow(i: number) {
+  function memberRow(i: number, m: { name?: string; phone?: string; gender?: string } = {}, gender = false) {
     return `<div class="member"><div class="member-head"><span>Player ${i + 2}</span>
     <button type="button" class="btn btn-ghost btn-sm" data-remove="${i}">Remove</button></div>
-    <div class="grid2"><div class="field" style="margin:0"><label>Name *</label><input name="m_name" required></div>
-    <div class="field" style="margin:0"><label>Phone</label><input name="m_phone" inputmode="tel"></div></div></div>`;
+    <div class="grid2"><div class="field" style="margin:0"><label>Name *</label><input name="m_name" value="${esc(m.name || "")}" required></div>
+    <div class="field" style="margin:0"><label>Phone</label><input name="m_phone" inputmode="tel" value="${esc(m.phone || "")}"></div></div>
+    ${gender ? genderPick(`m_gender_${i}`, m.gender) : ""}</div>`;
   }
+  /** The players typed so far, so adding or removing one keeps what was entered. */
+  const readMembers = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>(".member")].map((row) => ({
+    name: row.querySelector<HTMLInputElement>('[name="m_name"]')!.value.trim(),
+    phone: row.querySelector<HTMLInputElement>('[name="m_phone"]')!.value.trim(),
+    gender: row.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value || "",
+  }));
 
   // the original added a new click listener to #formWrap for every opened team form; keep one at a time
   let teamClick: ((e: Event) => void) | null = null;
@@ -129,11 +147,14 @@ export function initRep(scope: Scope) {
     const wrap = formWrap;
     wrap.hidden = false;
     let body = "";
+    const askG = asksGender(ev), g = effectiveGender(ev);
+    const gNote = g === "male" ? "This event is for boys only." : g === "female" ? "This event is for girls only."
+      : askG ? (ev.team_min === 2 && ev.team_max === 2 ? "Mixed event: 1 male + 1 female." : "Mixed event: at least 1 male and 1 female player.") : "";
     if (ev.kind === "individual") {
       body = personFields("participant", "Participant details");
     } else if (ev.kind === "team") {
       body = `<div class="field"><label>Team name *</label><input name="team_name" maxlength="80" required></div>
-      ${personFields("participant", "Captain details")}
+      ${personFields("participant", "Captain details", {}, false, askG)}
       <div class="section-title">Players</div><div id="members"></div>
       <button type="button" class="btn btn-ghost btn-sm" id="addMember">+ Add player</button>
       <p class="muted" style="font-size:.85rem;margin:12px 0 18px" id="sizeHint"></p>`;
@@ -144,7 +165,8 @@ export function initRep(scope: Scope) {
     wrap.innerHTML = `
     <div class="eyebrow">Registering for</div>
     <h2 style="font-size:2.6rem;margin:6px 0 4px">${esc(ev.name)}</h2>
-    <p class="muted" style="margin-bottom:18px">${esc(kindLabel(ev))} · College: <b style="color:#fff">${esc(ME.college)}</b></p>
+    <p class="muted" style="margin-bottom:${gNote || ev.one_per_college ? 8 : 18}px">${esc(kindLabel(ev))} · College: <b style="color:#fff">${esc(ME.college)}</b></p>
+    ${gNote || ev.one_per_college ? `<p class="muted" style="margin-bottom:18px;color:#bfeaff">${esc([gNote, ev.one_per_college ? `Only one ${ev.kind === "team" ? "team" : "entry"} per college.` : ""].filter(Boolean).join(" "))}</p>` : ""}
     <form id="regForm" novalidate>${body}
       <div id="err"></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
@@ -155,16 +177,17 @@ export function initRep(scope: Scope) {
     if (teamClick) { wrap.removeEventListener("click", teamClick); teamClick = null; }
     if (ev.kind === "team") {
       let count = Math.max(0, ev.team_min - 1);
+      let typed: { name?: string; phone?: string; gender?: string }[] = [];
       const draw = () => {
-        $("#members").innerHTML = Array.from({ length: count }, (_, i) => memberRow(i)).join("");
+        $("#members").innerHTML = Array.from({ length: count }, (_, i) => memberRow(i, typed[i], askG)).join("");
         $("#sizeHint").textContent = `Players: ${count + 1} of ${ev.team_min}–${ev.team_max} (captain included)`;
         $<HTMLButtonElement>("#addMember").disabled = count + 1 >= ev.team_max;
       };
       teamClick = (e: Event) => {
         const t = e.target as HTMLElement;
-        if (t.id === "addMember" && count + 1 < ev.team_max) { count++; draw(); }
-        const rm = t.closest("[data-remove]");
-        if (rm && count + 1 > ev.team_min) { count--; draw(); }
+        if (t.id === "addMember" && count + 1 < ev.team_max) { typed = readMembers(wrap); count++; draw(); }
+        const rm = t.closest<HTMLElement>("[data-remove]");
+        if (rm && count + 1 > ev.team_min) { typed = readMembers(wrap); typed.splice(Number(rm.dataset.remove), 1); count--; draw(); }
       };
       wrap.addEventListener("click", teamClick);
       draw();
@@ -176,7 +199,8 @@ export function initRep(scope: Scope) {
   const readP = (form: HTMLElement, pre: string) => {
     const fs = form.querySelector(`[data-prefix="${pre}"]`)!;
     const g = (n: string) => (fs.querySelector<HTMLInputElement>(`[name="${n}"]`)?.value || "").trim();
-    return { name: g("name"), phone: g("phone"), email: g("email"), dept_year: g("dept_year") };
+    return { name: g("name"), phone: g("phone"), email: g("email"), dept_year: g("dept_year"),
+      gender: fs.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value || "" };
   };
 
   scope.on(formWrap, "submit", async (e: Event) => {
@@ -190,8 +214,7 @@ export function initRep(scope: Scope) {
     if (ev.kind === "team") {
       payload.team_name = form.querySelector<HTMLInputElement>('[name="team_name"]')!.value.trim();
       payload.participant = readP(form, "participant");
-      const names = [...form.querySelectorAll<HTMLInputElement>('[name="m_name"]')], phones = [...form.querySelectorAll<HTMLInputElement>('[name="m_phone"]')];
-      payload.members = names.map((n, i) => ({ name: n.value.trim(), phone: phones[i].value.trim() }));
+      payload.members = readMembers(form);
     }
     const btn = $<HTMLButtonElement>("#submitBtn"); btn.disabled = true; btn.textContent = "Registering…";
     try {

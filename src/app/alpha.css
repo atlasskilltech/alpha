@@ -896,3 +896,34 @@ body[data-role="dept"] [data-pin]{display:none!important}
 .acc-tab:hover{border-color:var(--cyan);color:var(--text,#fff)}
 .acc-tab.on{color:#031022;background:var(--cyan);border-color:var(--cyan)}
 .acc-tab[disabled]{cursor:default;opacity:.85}
+
+/* event settings tags and the rules dialog (common.ts) */
+.ev-tags{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.ev-tags span{font-size:.68rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:4px 9px;border-radius:999px;
+  border:1px solid rgba(56,225,255,.4);background:rgba(47,123,255,.16);color:#bfeaff}
+.rules-modal{position:fixed;inset:0;z-index:900;display:grid;place-items:center;padding:20px;background:rgba(2,5,14,.72);backdrop-filter:blur(6px);
+  opacity:0;transition:opacity .25s}
+.rules-modal.show{opacity:1}
+.rules-box{position:relative;width:min(640px,100%);max-height:86vh;overflow:auto;padding:30px 28px;border-radius:20px;
+  background:linear-gradient(160deg,#10275e,#050b1c 70%);border:1px solid rgba(127,216,255,.45);box-shadow:0 40px 80px -20px rgba(47,123,255,.6);
+  transform:translateY(16px) scale(.97);transition:transform .3s cubic-bezier(.2,.9,.3,1.2)}
+.rules-modal.show .rules-box{transform:none}
+.rules-box h2{font-size:clamp(1.8rem,4vw,2.4rem);color:#fff;margin:6px 0 8px}
+.rules-x{position:absolute;top:14px;right:14px;width:36px;height:36px;border-radius:50%;border:1px solid rgba(127,216,255,.4);background:rgba(5,12,30,.6);color:#cfe9ff;cursor:pointer;font-size:1rem}
+.rules-x:hover{border-color:var(--cyan);color:#fff}
+.rules-body{margin-top:14px;color:#cdd9ee;line-height:1.6;font-size:.95rem}
+.rules-body h4{font-family:var(--body);font-size:.8rem;letter-spacing:.16em;text-transform:uppercase;color:var(--cyan);margin:18px 0 6px}
+.rules-body p{margin:6px 0}
+.rules-body ul{margin:6px 0 10px;padding-left:20px}
+.rules-body li{margin:5px 0}
+.rules-body li::marker{color:var(--cyan)}
+.tape-foot .tape-actions{display:flex;gap:8px;align-items:center}
+.gender-pick{display:flex;gap:8px}
+.gender-pick label{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-size:.88rem;color:#cfe9ff}
+.gender-pick input{width:auto;margin:0;accent-color:#38e1ff}
+.gender-pick label:has(input:checked){border-color:var(--cyan);background:rgba(56,225,255,.1);color:#fff}
+.ev-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:10px}
+.ev-settings .full{grid-column:1/-1}
+.ev-settings textarea{width:100%}
+.check-line{display:flex;align-items:center;gap:8px;font-size:.9rem;color:#cfe9ff}
+.check-line input{width:auto;margin:0}

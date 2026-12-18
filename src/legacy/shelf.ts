@@ -2,12 +2,13 @@
  * Port of static/shelf.js: events as a 3D bookshelf with three shelves (All Events, Indoor, Outdoor).
  * Spines rise into place in 3D, float, follow the pointer, and pull forward when chosen.
  */
-import { esc, kindLabel, statusPill, Scope } from "./common";
+import { esc, kindLabel, rulesButton, showRules, statusPill, tagsHtml, Scope } from "./common";
 import { sportOf, eventPhoto, eventScene } from "./eventArt";
 
 export interface ShelfEvent {
   slug: string; name: string; group_name: string; kind: string; team_min: number; team_max: number;
   description?: string; reg_status?: string; status_label?: string;
+  gender?: string; one_per_college?: number; capacity?: number; rules?: string | null;
 }
 
 function indoorArt() {
@@ -73,8 +74,9 @@ export function initShelf(scope: Scope) {
       <div class="tape-top"><span>${String(i + 1).padStart(2, "0")}${showGroup ? " · " + esc(e.group_name) : ""}</span><span>${esc(kindLabel(e))}</span></div>
       <h3 class="tape-name">${esc(e.name)}</h3>
       ${eventScene(sport)}
+      ${tagsHtml(e)}
       ${e.description ? `<p class="tape-desc">${esc(e.description)}</p>` : ""}
-      <div class="tape-foot">${statusPill(e)}${open ? '<a class="btn btn-primary btn-sm" href="/rep">Register</a>' : ""}</div>
+      <div class="tape-foot">${statusPill(e)}<span class="tape-actions">${rulesButton(e)}${open ? '<a class="btn btn-primary btn-sm" href="/rep">Register</a>' : ""}</span></div>
     </article>`;
   }
 
@@ -162,6 +164,8 @@ export function initShelf(scope: Scope) {
     const pick = t.closest<HTMLElement>("[data-open-group]");
     const take = t.closest("[data-open-list]");
     const back = t.closest("[data-back]");
+    const rules = t.closest<HTMLElement>("[data-rules]");
+    if (rules) { const ev = EVENTS.find((x) => x.slug === rules.dataset.rules); if (ev) showRules(ev); return; }
     if (pick) {
       group = pick.dataset.openGroup!;
       const wrap = pick.closest(".spine-wrap"), row = document.getElementById("shelfRow");

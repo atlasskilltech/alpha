@@ -4,6 +4,7 @@
  */
 import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { getSetting, nowIso, one, q, run, setSetting, type Row } from "./db";
+import { checkGenders, cleanRules, genderOf, playerGender } from "@/lib/eventRules";
 import {
   cfg, emailLater, getChannels, later, notifyMap, parseMembers, pushRegistration, pushSheet, queueConfirmation, REG_SQL,
   SHEET_HEADERS, sheetRow,
@@ -99,7 +100,7 @@ function person(d: Row, label: string, collegeName: string) {
   if (!name) throw new RegError(`${label}: name is required`);
   if (!EMAIL_RE.test(email)) throw new RegError(`${label}: a valid email is required`);
   if (!validPhone(phone)) throw new RegError(`${label}: a valid 10-digit phone is required`);
-  return { name, email, phone, college: collegeName, dept_year: clean(d?.dept_year, 60) };
+  return { name, email, phone, college: collegeName, dept_year: clean(d?.dept_year, 60), gender: playerGender(d?.gender) as string };
 }
 
 const eventBySlug = (slug: string) => one("SELECT * FROM alpha_events WHERE slug=?", [slug]);
@@ -109,7 +110,7 @@ function regPublic(r: Row, notify: Record<number, string> = {}) {
     id: r.id, ref: r.ref, token: r.token, event_id: r.event_id, event: r.event_name ?? null, event_slug: r.event_slug ?? null,
     kind: r.kind ?? null, name: r.name, email: r.email, phone: r.phone, college: r.college, college_id: r.college_id ?? null,
     registered_by: r.registered_by || "", dept_year: r.dept_year, team_name: r.team_name, members: parseMembers(r.members),
-    points: r.points, checked_in_at: r.checked_in_at, created_at: r.created_at, notify: notify[r.id] || "",
+    points: r.points, checked_in_at: r.checked_in_at, created_at: r.created_at, notify: notify[r.id] || "", gender: r.gender || "",
   };
 }
 
@@ -371,7 +372,7 @@ on("GET", "/api/rep/registrations", rep(async (_c, col) => {
   return json(rows.map((r) => regPublic(r, nm)));
 }));
 
-type Prepared = { p: { name: string; email: string; phone: string; college: string; dept_year: string }; teamName: string; members: Row[] };
+type Prepared = { p: { name: string; email: string; phone: string; college: string; dept_year: string; gender: string }; teamName: string; members: Row[] };
 
 /**
  * Checks one registration (event open, room left, the people's details, no double entry) without saving it.
@@ -393,7 +394,7 @@ async function prepareRegistration(ev: Row, college: Row, d: Row, opts: { except
     if (!teamName) throw new RegError("Team name is required");
     for (const m of Array.isArray(d.members) ? d.members : []) {
       const nm = clean(m?.name);
-      if (nm) members.push({ name: nm, phone: clean(m?.phone, 20) });
+      if (nm) members.push({ name: nm, phone: clean(m?.phone, 20), gender: playerGender(m?.gender) });
     }
     const total = members.length + 1;
     if (!(ev.team_min <= total && total <= ev.team_max)) {
@@ -408,20 +409,31 @@ async function prepareRegistration(ev: Row, college: Row, d: Row, opts: { except
     }
     const cl = { name: college.cl_name, email: college.cl_email, phone: college.cl_phone };
     const acl = { name: college.acl_name, email: college.acl_email, phone: college.acl_phone };
-    p = { ...cl, college: cname, dept_year: "CL" };
+    p = { ...cl, college: cname, dept_year: "CL", gender: "" };
     members = [{ ...cl, role: "CL" }, { ...acl, role: "ACL" }];
   }
   if (await one("SELECT 1 FROM alpha_registrations WHERE event_id=? AND email=? AND id<>?", [ev.id, p.email, except])) {
     throw new RegError(`${p.email} is already registered for ${ev.name}`, 409);
+  }
+  if (ev.kind !== "pair") {
+    // set in the admin: one entry per college, and who may play (boys, girls, mixed)
+    if (ev.one_per_college && ((opts.extra || 0) > 0
+      || await one("SELECT 1 FROM alpha_registrations WHERE event_id=? AND college_id=? AND id<>?", [ev.id, college.id, except]))) {
+      throw new RegError(`${ev.name} takes only one ${ev.kind === "team" ? "team" : "entry"} per college, and ${cname} already has one`, 409);
+    }
+    let gs: string[];
+    try { gs = checkGenders(ev, [p.gender, ...members.map((m) => m.gender)]); } catch (e) { throw new RegError((e as Error).message); }
+    p.gender = gs[0];
+    members = members.map((m, i) => (gs[i + 1] ? { ...m, gender: gs[i + 1] } : { name: m.name, phone: m.phone }));
   }
   return { p, teamName, members };
 }
 
 async function insertRegistration(ev: Row, college: Row, { p, teamName, members }: Prepared, by: string) {
   const ref = await newRef(), token = tokenUrlsafe(18);
-  const { id } = await run(`INSERT INTO alpha_registrations (ref,token,event_id,college_id,registered_by,name,email,phone,college,dept_year,team_name,members,created_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-  [ref, token, ev.id, college.id, by, p.name, p.email, p.phone, p.college, p.dept_year, teamName, JSON.stringify(members), nowIso()]);
+  const { id } = await run(`INSERT INTO alpha_registrations (ref,token,event_id,college_id,registered_by,name,email,phone,college,dept_year,team_name,members,created_at,gender)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  [ref, token, ev.id, college.id, by, p.name, p.email, p.phone, p.college, p.dept_year, teamName, JSON.stringify(members), nowIso(), p.gender || ""]);
   return { id, ref, token };
 }
 
@@ -617,7 +629,7 @@ function draftPublic(d: Row) {
     people: peopleIn(d.kind, data.members || []), created_at: d.created_at };
 }
 const toData = (prep: Prepared) => ({
-  participant: { name: prep.p.name, email: prep.p.email, phone: prep.p.phone, dept_year: prep.p.dept_year },
+  participant: { name: prep.p.name, email: prep.p.email, phone: prep.p.phone, dept_year: prep.p.dept_year, gender: prep.p.gender },
   team_name: prep.teamName, members: prep.members,
 });
 
@@ -731,8 +743,8 @@ on("PUT", "/api/prnc/registrations/:id", prnc(async (c, pr, col) => {
   try { prep = await prepareRegistration(ev, col, await c.body(), { exceptId: id }); } catch (e) { const x = regErr(e); if (x) return x; throw e; }
   const newPerson = prep.p.email !== r.email || normName(prep.p.name) !== normName(r.name);
   const token = newPerson ? tokenUrlsafe(18) : r.token;
-  await run(`UPDATE alpha_registrations SET token=?, name=?, email=?, phone=?, dept_year=?, team_name=?, members=? WHERE id=?`,
-    [token, prep.p.name, prep.p.email, prep.p.phone, prep.p.dept_year, prep.teamName, JSON.stringify(prep.members), id]);
+  await run(`UPDATE alpha_registrations SET token=?, name=?, email=?, phone=?, dept_year=?, team_name=?, members=?, gender=? WHERE id=?`,
+    [token, prep.p.name, prep.p.email, prep.p.phone, prep.p.dept_year, prep.teamName, JSON.stringify(prep.members), prep.p.gender || "", id]);
   if (newPerson) await queueConfirmation(id);
   await pushRegistration(id);
   return json({ ok: true, new_pass: newPerson, message: newPerson
@@ -1131,14 +1143,18 @@ on("POST", "/api/admin/events", tab("events")(async (c) => {
   if (await eventBySlug(slug)) return json({ error: "A sport with this name already exists" }, 409);
   const indoor = String(d.category ?? "").toLowerCase().startsWith("in");
   const [cat, group] = indoor ? ["Indoor", "Indoor Sports"] : ["Outdoor", "Outdoor Sports"];
-  const team = String(d.kind ?? "solo").toLowerCase().startsWith("team");
-  const tmin = team ? Math.trunc(Number(d.team_min) || 2) : 1;
-  const tmax = team ? Math.trunc(Number(d.team_max) || tmin) : 1;
-  if (tmax < tmin) return json({ error: "Maximum players must be at least the minimum" }, 400);
+  const kind = String(d.kind ?? "solo").toLowerCase();
+  const doubles = kind.startsWith("doub"), team = doubles || kind.startsWith("team");
+  const tmin = doubles ? 2 : team ? Math.trunc(Number(d.team_min) || 2) : 1;
+  const tmax = doubles ? 2 : team ? Math.trunc(Number(d.team_max) || tmin) : 1;
+  if (tmin < 1 || tmax < tmin) return json({ error: "Maximum players must be at least the minimum" }, 400);
   const desc = clean(d.description ?? "", 600);
+  const capacity = Math.max(0, Math.trunc(Number(d.capacity) || 0));
+  const gender = genderOf(d.gender), perCollege = truthy(d.one_per_college) ? 1 : 0, rules = cleanRules(d.rules);
   const nxt = Number((await one("SELECT COALESCE(MAX(sort),0) + 1 AS n FROM alpha_events"))!.n);
-  await run(`INSERT INTO alpha_events (slug,name,category,kind,team_min,team_max,description,group_name,reg_status,reg_open,sort,archived,capacity)
-    VALUES (?,?,?,?,?,?,?,?, 'coming_soon', 0, ?, 0, 0)`, [slug, name, cat, team ? "team" : "individual", tmin, tmax, desc, group, nxt]);
+  await run(`INSERT INTO alpha_events (slug,name,category,kind,team_min,team_max,description,group_name,reg_status,reg_open,sort,archived,capacity,gender,one_per_college,rules)
+    VALUES (?,?,?,?,?,?,?,?, 'coming_soon', 0, ?, 0, ?, ?, ?, ?)`,
+  [slug, name, cat, team ? "team" : "individual", tmin, tmax, desc, group, nxt, capacity, gender, perCollege, rules]);
   return json({ ok: true, slug, group }, 201);
 }));
 
@@ -1146,9 +1162,18 @@ on("PUT", "/api/admin/events/:id", tab("events")(async (c) => {
   const d = await c.body();
   const str = (v: unknown) => clean(v, 300), int = (v: unknown) => Math.trunc(Number(v) || 0);
   const allowed: Record<string, (v: unknown) => string | number> = {
-    group_name: str, name: str, category: str, kind: str, team_min: int, team_max: int, description: str,
-    venue: str, event_date: str, capacity: int, reg_open: (v) => (truthy(v) ? 1 : 0), status: str,
+    group_name: str, name: str, category: str, kind: str, team_min: int, team_max: int, description: (v) => clean(v, 600),
+    venue: str, event_date: str, capacity: (v) => Math.max(0, int(v)), reg_open: (v) => (truthy(v) ? 1 : 0), status: str,
+    gender: genderOf, one_per_college: (v) => (truthy(v) ? 1 : 0), rules: (v) => cleanRules(v),
   };
+  if ("kind" in d && !["individual", "team", "pair"].includes(String(d.kind))) return json({ error: "Unknown event type" }, 400);
+  if ("team_min" in d && "team_max" in d && (int(d.team_min) < 1 || int(d.team_max) < int(d.team_min))) {
+    return json({ error: "Maximum players must be at least the minimum" }, 400);
+  }
+  if ("category" in d) { // Indoor / Outdoor also moves the event to that shelf
+    const indoor = String(d.category).toLowerCase().startsWith("in");
+    d.category = indoor ? "Indoor" : "Outdoor"; d.group_name = indoor ? "Indoor Sports" : "Outdoor Sports";
+  }
   const sets: string[] = [], args: (string | number)[] = [];
   for (const [k, cast] of Object.entries(allowed)) if (k in d) { sets.push(`${k}=?`); args.push(cast(d[k])); }
   if (sets.length) await run(`UPDATE alpha_events SET ${sets.join(", ")} WHERE id=?`, [...args, Number(c.p.id)]);

@@ -5,6 +5,7 @@
  */
 import qrcode from "qrcode-generator";
 import { legacyApi } from "@/lib/api";
+import { genderTag } from "@/lib/eventRules";
 
 export const api = legacyApi;
 export type Cleanup = () => void;
@@ -85,6 +86,66 @@ export function kindLabel(ev: EvLike) {
   if (ev.kind === "pair") return "Pair · 1 CL + 1 ACL";
   if (ev.kind === "team" && ev.team_min === 2 && ev.team_max === 2) return "Doubles · 2 players";
   return ev.team_min === ev.team_max ? `Team · ${ev.team_min} players` : `Team · ${ev.team_min}–${ev.team_max} players`;
+}
+
+export interface EvRules extends EvLike {
+  name?: string; gender?: string; one_per_college?: number | boolean; capacity?: number; rules?: string | null; registered?: number;
+}
+
+/** The settings an organiser set for an event, as short tags: "Girls", "1 per college", "Max 12 teams". */
+export function eventTags(ev: EvRules): string[] {
+  const out: string[] = [];
+  const g = genderTag(ev);
+  if (g) out.push(g);
+  if (ev.one_per_college) out.push(`1 ${ev.kind === "team" ? "team" : "entry"} per college`);
+  if (ev.capacity) out.push(`Max ${ev.capacity} ${ev.kind === "team" ? (ev.team_max === 2 ? "pairs" : "teams") : "players"}`);
+  return out;
+}
+export const tagsHtml = (ev: EvRules, cls = "ev-tags") => {
+  const t = eventTags(ev);
+  return t.length ? `<div class="${cls}">${t.map((x) => `<span>${esc(x)}</span>`).join("")}</div>` : "";
+};
+export const rulesButton = (ev: EvRules & { slug?: string }, cls = "btn btn-ghost btn-sm") =>
+  ev.rules ? `<button type="button" class="${cls}" data-rules="${esc(ev.slug || "")}">Rules</button>` : "";
+
+/** Rules text to HTML: lines starting with -, * or • become a list, a line ending in ":" a heading. */
+function rulesHtml(text: string) {
+  const out: string[] = [];
+  let list = false;
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    const item = line.match(/^[-*•]\s*(.*)$/);
+    if (item) { if (!list) { out.push("<ul>"); list = true; } out.push(`<li>${esc(item[1])}</li>`); continue; }
+    if (list) { out.push("</ul>"); list = false; }
+    if (!line) continue;
+    out.push(line.endsWith(":") ? `<h4>${esc(line.slice(0, -1))}</h4>` : `<p>${esc(line)}</p>`);
+  }
+  if (list) out.push("</ul>");
+  return out.join("");
+}
+
+/** Opens an event's rules in a dialog (closes on ✕, the backdrop or Escape). */
+export function showRules(ev: EvRules) {
+  document.querySelector(".rules-modal")?.remove();
+  const m = document.createElement("div");
+  m.className = "rules-modal";
+  const tags = [kindLabel(ev), ...eventTags(ev)];
+  m.innerHTML = `<div class="rules-box" role="dialog" aria-modal="true" aria-label="${esc(ev.name || "")} rules">
+    <button type="button" class="rules-x" data-close aria-label="Close">✕</button>
+    <div class="eyebrow">Rules</div>
+    <h2>${esc(ev.name || "")}</h2>
+    <div class="ev-tags">${tags.map((x) => `<span>${esc(x)}</span>`).join("")}</div>
+    <div class="rules-body">${rulesHtml(ev.rules || "") || '<p class="muted">The organisers have not added rules yet.</p>'}</div>
+  </div>`;
+  const prev = document.body.style.overflow;
+  const close = () => { m.remove(); document.body.style.overflow = prev; document.removeEventListener("keydown", key); };
+  const key = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+  m.addEventListener("click", (e) => { const t = e.target as Element; if (t === m || t.closest("[data-close]")) close(); });
+  document.addEventListener("keydown", key);
+  document.body.appendChild(m);
+  document.body.style.overflow = "hidden";
+  requestAnimationFrame(() => m.classList.add("show"));
+  m.querySelector<HTMLButtonElement>(".rules-x")?.focus();
 }
 
 /** If a CL/ACL is logged in, show their college name instead of "CL / ACL login". */

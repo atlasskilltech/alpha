@@ -6,6 +6,7 @@
  * Set NEXT_PUBLIC_API_BASE to send requests to the real server instead (see src/lib/api.ts).
  */
 import type { EventKind, RegStatus } from "../types";
+import { checkGenders, cleanRules, genderOf } from "../eventRules";
 
 type Row = Record<string, unknown>;
 
@@ -13,6 +14,7 @@ interface EventRow {
   id: number; slug: string; name: string; category: string; kind: EventKind; team_min: number; team_max: number;
   description: string; venue: string; event_date: string; capacity: number; reg_open: number; status: string;
   sort: number; group_name: string; reg_status: RegStatus; archived: number;
+  gender?: string; one_per_college?: number; rules?: string;
 }
 interface CollegeRow {
   id: number; code: string; name: string; cl_name: string; cl_email: string; cl_phone: string;
@@ -264,7 +266,7 @@ function createRegistration(db: DB, ev: EventRow, college: CollegeRow, d: Row, b
     if (!team_name) fail(400, "Team name is required");
     for (const m of (d.members as Row[]) || []) {
       const nm = clean(m.name);
-      if (nm) members.push({ name: nm, phone: clean(m.phone, 20) });
+      if (nm) members.push({ name: nm, phone: clean(m.phone, 20), gender: m.gender });
     }
     const total = members.length + 1;
     if (total < ev.team_min || total > ev.team_max) fail(400, `Squad must have ${ev.team_min}-${ev.team_max} players (you have ${total}, including captain)`);
@@ -278,6 +280,14 @@ function createRegistration(db: DB, ev: EventRow, college: CollegeRow, d: Row, b
     members = [{ ...cl, role: "CL" }, { ...acl, role: "ACL" }];
   }
   if (db.registrations.some((r) => r.event_id === ev.id && r.email === p.email)) fail(409, `${p.email} is already registered for ${ev.name}`);
+  if (ev.kind !== "pair") {
+    if (ev.one_per_college && db.registrations.some((r) => r.event_id === ev.id && r.college_id === college.id)) {
+      fail(409, `${ev.name} takes only one ${ev.kind === "team" ? "team" : "entry"} per college, and ${cname} already has one`);
+    }
+    let gs: string[] = [];
+    try { gs = checkGenders(ev, [(d.participant as Row)?.gender, ...members.map((m) => m.gender)]); } catch (e) { fail(400, (e as Error).message); }
+    members = members.map((m, i) => (gs[i + 1] ? { ...m, gender: gs[i + 1] } : { name: m.name, phone: m.phone }));
+  }
   let ref = "";
   do { ref = "ALP-" + rand(6); } while (db.registrations.some((r) => r.ref === ref));
   const reg: RegRow = { id: nextId(db, "registrations"), ref, token: token(), event_id: ev.id, college_id: college.id, registered_by: by,
@@ -655,13 +665,15 @@ on("POST", "/api/admin/events", ({ db, body }) => {
   if (!slug) fail(400, "Use letters or numbers in the sport name");
   if (db.events.some((e) => e.slug === slug)) fail(409, "A sport with this name already exists");
   const indoor = String(body.category || "").toLowerCase().startsWith("in");
-  const team = String(body.kind || "solo").toLowerCase().startsWith("team");
-  const tmin = team ? +String(body.team_min || 2) : 1;
-  const tmax = team ? +String(body.team_max || tmin) : 1;
+  const kind = String(body.kind || "solo").toLowerCase(), doubles = kind.startsWith("doub"), team = doubles || kind.startsWith("team");
+  const tmin = doubles ? 2 : team ? +String(body.team_min || 2) : 1;
+  const tmax = doubles ? 2 : team ? +String(body.team_max || tmin) : 1;
   if (tmax < tmin) fail(400, "Maximum players must be at least the minimum");
   db.events.push({ id: nextId(db, "events"), slug, name, category: indoor ? "Indoor" : "Outdoor", kind: team ? "team" : "individual",
-    team_min: tmin, team_max: tmax, description: clean(body.description, 600), venue: "", event_date: "", capacity: 0, reg_open: 0,
+    team_min: tmin, team_max: tmax, description: clean(body.description, 600), venue: "", event_date: "",
+    capacity: Math.max(0, parseInt(String(body.capacity), 10) || 0), reg_open: 0,
     status: "upcoming", sort: Math.max(0, ...db.events.map((e) => e.sort)) + 1, group_name: indoor ? "Indoor Sports" : "Outdoor Sports",
+    gender: genderOf(body.gender), one_per_college: body.one_per_college && body.one_per_college !== "0" ? 1 : 0, rules: cleanRules(body.rules),
     reg_status: "coming_soon", archived: 0 });
   return { ok: true, slug, group: indoor ? "Indoor Sports" : "Outdoor Sports" };
 }, "admin");
@@ -671,6 +683,11 @@ on("PUT", "/api/admin/events/:id", ({ db, body, params }) => {
   for (const k of ["group_name", "name", "category", "kind", "description", "venue", "event_date", "status"]) if (k in body) e[k] = clean(body[k], 300);
   for (const k of ["team_min", "team_max", "capacity"]) if (k in body) e[k] = parseInt(String(body[k]), 10) || 0;
   if ("reg_open" in body) e.reg_open = body.reg_open ? 1 : 0;
+  if ("gender" in body) e.gender = genderOf(body.gender);
+  if ("one_per_college" in body) e.one_per_college = body.one_per_college && body.one_per_college !== "0" ? 1 : 0;
+  if ("rules" in body) e.rules = cleanRules(body.rules);
+  if ("description" in body) e.description = clean(body.description, 600);
+  if ("category" in body) { const indoor = String(body.category).toLowerCase().startsWith("in"); e.category = indoor ? "Indoor" : "Outdoor"; e.group_name = indoor ? "Indoor Sports" : "Outdoor Sports"; }
   return { ok: true };
 }, "admin");
 on("DELETE", "/api/admin/events/:id", ({ db, params }) => {
