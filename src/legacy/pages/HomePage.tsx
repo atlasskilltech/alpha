@@ -59,7 +59,8 @@ export default function HomePage() {
         <div className="wrap">
           <div className="hero-chip"><span className="dot" id="regDot" /><span id="regText">Checking registration status…</span></div>
           {/* ALPHA with the hero video playing inside its letters (heroTitle.ts, HomeHeroTitle.css) */}
-          <h1 className="hero-title hero-title-video" aria-label="Alpha">
+          <h1 className="hero-title hero-title-video">
+            <span className="sr-only">ALPHA · Intercollegiate Sports Fest at ATLAS SkillTech University, Mumbai</span>
             <b className="ht" aria-hidden="true">
               <b className="ht-fill">
                 <video className="ht-video" autoPlay muted playsInline preload="auto" tabIndex={-1}>
