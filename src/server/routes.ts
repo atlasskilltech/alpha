@@ -19,7 +19,7 @@ import { readSession, sessionCookie, type SessionData } from "./session";
 import { pushSheetTabs, scheduleSheetTabs } from "./sheetTabs";
 import { galleryItems, galleryKind, galleryType, readGalleryLocal, removeGalleryFile, saveGallery, storeGalleryFile } from "./gallery";
 import { isTileSize, type GalleryItem } from "@/lib/gallery";
-import { checkAdmin, checkPublic, decodeDoc, getCheck, readIdFile, runIdCheck, aiStatus, saveAiSettings, testAi } from "./idcheck";
+import { checkAdmin, checkPublic, decodeDoc, getCheck, readIdFile, runIdCheck, aiStatus, testAi } from "./idcheck";
 import { extOf, findTrack, MUSIC_EXT, readLocal, contentType, removeTrack, secureFilename, storeTrack, trackUrl, tracks } from "./music";
 
 // ------------------------------------------------------------------ request context
@@ -938,15 +938,8 @@ on("GET", "/api/admin/verification", tab("verify")(async () => {
   return json({ rows });
 }));
 
-// AI key for the ID check: the Super Admin pastes it here (Gemini or Claude). The key is never sent back.
+// AI for the ID check (OpenAI, key in AI_API_KEY): status and what it has cost so far. The key is never sent back.
 on("GET", "/api/admin/ai", tab("verify")(async () => json(await aiStatus())));
-on("PUT", "/api/admin/ai", superOnly(async (c) => {
-  const d = ((await c.body()) || {}) as { key?: unknown; model?: unknown; clear?: unknown };
-  const key = typeof d.key === "string" ? d.key.slice(0, 400) : undefined;
-  if (key && !/^[\x21-\x7e]{20,}$/.test(key.trim())) return json({ error: "That doesn't look like an API key. Paste the whole key." }, 400);
-  await saveAiSettings({ key, model: typeof d.model === "string" ? d.model : undefined, clear: d.clear === true });
-  return json(await aiStatus());
-}));
 on("POST", "/api/admin/ai/test", superOnly(async () => json({ ...(await testAi()), ...(await aiStatus()) })));
 
 on("PUT", "/api/admin/idcheck/:token", tab("verify")(async (c) => {

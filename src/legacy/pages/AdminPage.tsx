@@ -310,16 +310,11 @@ export function AdminPage() {
           <section className="tab hidden" id="tab-verify" style={{ padding: 0 }}>
             <div className="card panel" style={{ marginBottom: 18 }}>
               <h3 style={h3}>ID verification</h3>
-              <p className="muted" style={mutedP}>Every participant (CL, ACL, PRNC and each player) uploads a Government ID and a University ID. The AI reads both, checks the photos are clear and valid and that the names match: Approved lets them continue, Rejected asks them to re-upload. Pending means the automatic check was not available (no AI key, or the AI was down) and the fest office must check by hand. You can approve or reject any check here.</p>
+              <p className="muted" style={mutedP}>Every participant (CL, ACL, PRNC and each player) uploads a Government ID and a University ID. The AI reads both, checks the photos are clear and valid and that the names match: Approved lets them continue, Rejected asks them to re-upload. Pending means the automatic check was not available (AI_API_KEY not set in the server&apos;s .env, or the AI was down) and the fest office must check by hand. You can approve or reject any check here.</p>
               <div className="ai-key" id="vfAi">
-                <div className="ai-key-head"><b>AI key</b> <span id="aiState" className="muted">Loading…</span></div>
-                <div className="ai-key-row super-only">
-                  <input id="aiKey" type="password" autoComplete="off" spellCheck={false} placeholder="Paste a Gemini API key (or a Claude key, sk-ant-…)" />
-                  <input id="aiModel" placeholder="Model (optional), e.g. gemini-2.5-flash" />
-                  <button className="btn btn-primary btn-sm" id="aiSave" type="button">Save key</button>
-                  <button className="btn btn-ghost btn-sm" id="aiTest" type="button">Test</button>
-                  <button className="btn btn-danger btn-sm" id="aiClear" type="button">Remove key</button>
-                </div>
+                <div className="ai-key-head"><b>AI check (OpenAI)</b> <span id="aiState" className="muted">Loading…</span>
+                  <button className="btn btn-ghost btn-sm super-only" id="aiTest" type="button" style={{ marginLeft: "auto" }}>Test key</button></div>
+                <div className="ai-cost" id="aiCost"></div>
                 <div id="aiMsg" className="muted" style={{ fontSize: ".8rem" }}></div>
               </div>
               <div id="vfStats" className="stats adm-stats4" style={{ margin: 0 }}></div>

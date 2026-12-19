@@ -278,6 +278,9 @@ async function initDb() {
       // ID verification tokens (alpha_id_checks.token) of the participant, the CL / ACL and the PRNC
       ["alpha_registrations", "id_check", "VARCHAR(40) DEFAULT ''"], ["alpha_colleges", "cl_id_check", "VARCHAR(40) DEFAULT ''"],
       ["alpha_colleges", "acl_id_check", "VARCHAR(40) DEFAULT ''"], ["alpha_prnc", "id_check", "VARCHAR(40) DEFAULT ''"],
+      // what each AI ID check cost (OpenAI model, tokens in / out, US$)
+      ["alpha_id_checks", "ai_model", "VARCHAR(60) DEFAULT ''"], ["alpha_id_checks", "ai_in", "INT DEFAULT 0"],
+      ["alpha_id_checks", "ai_out", "INT DEFAULT 0"], ["alpha_id_checks", "ai_cost", "DECIMAL(12,6) DEFAULT 0"],
     ];
     for (const [table, col, def] of added) {
       const [have] = await c.query<RowDataPacket[]>(
@@ -286,6 +289,8 @@ async function initDb() {
     }
     await syncCatalog(c);
     await threeDigitPrncCodes(c);
+    // the AI key now lives only in AI_API_KEY (.env): forget the key once pasted in the admin panel
+    await c.query("DELETE FROM alpha_settings WHERE `key` IN ('ai_api_key','ai_model')");
     const [admins] = await c.query<RowDataPacket[]>("SELECT 1 FROM alpha_admin_users LIMIT 1");
     if (!admins.length) {
       await c.query("INSERT INTO alpha_admin_users (email, role, active, created_at) VALUES (?, 'super', 1, ?)", [FIRST_SUPER_ADMIN, nowIso()]);

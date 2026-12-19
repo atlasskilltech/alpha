@@ -1191,7 +1191,7 @@ export function initAdmin(scope: Scope) {
       <td>${esc(r.college || "—")}</td>
       <td>${r.prnc_code ? `<span class="ref" style="font-size:.78rem">${esc(r.prnc_code)}</span>` : '<span class="muted">—</span>'}</td>
       <td>${r.event ? `${esc(r.event)}${r.team ? `<div class="muted" style="font-size:.78rem">${esc(r.team)}</div>` : ""}<div><span class="ref" style="font-size:.72rem">${esc(r.ref)}</span></div>` : '<span class="muted">—</span>'}</td>
-      <td>${pill(r)}${ck?.reviewed_by ? `<div class="muted" style="font-size:.72rem">by ${esc(ck.reviewed_by)}</div>` : ""}</td>
+      <td>${pill(r)}${ck?.reviewed_by ? `<div class="muted" style="font-size:.72rem">by ${esc(ck.reviewed_by)}</div>` : ""}${ck?.cost_usd ? `<div class="muted" style="font-size:.72rem">AI cost ${money(ck.cost_usd, ck.cost_inr)}</div>` : ""}</td>
       <td>${ck ? read(ck.gov, "Govt") + read(ck.uni, "Univ") || '<span class="muted">—</span>' : '<span class="muted">—</span>'}</td>
       <td style="font-size:.8rem;max-width:280px">${ck ? (ck.reasons || []).map((x: string) => esc(x)).join("<br>") || '<span class="muted">—</span>' : '<span class="muted">No IDs uploaded</span>'}
         ${ck?.review_note && ck.status !== "rejected" ? `<div class="muted">Note: ${esc(ck.review_note)}</div>` : ""}</td>
@@ -1214,38 +1214,32 @@ export function initAdmin(scope: Scope) {
       catch (err: any) { toast(err.message, "err"); }
     }
   });
-  /** AI key panel: the Super Admin pastes a Gemini (or Claude) key; only a masked form comes back. */
+  /** AI panel: OpenAI on or off (key in AI_API_KEY, .env), and what the ID checks have cost so far in US$ and ₹. */
+  const money = (usd: number, inr: number) => `$${usd < 1 ? usd.toFixed(4) : usd.toFixed(2)} · ₹${inr < 10 ? inr.toFixed(2) : Math.round(inr).toLocaleString("en-IN")}`;
   function paintAi(a: any, msg = "", ok?: boolean) {
-    const name = a.provider === "claude" ? "Claude" : "Gemini";
-    $("#aiState").innerHTML = a.source === "none"
-      ? '<span class="pill vf-pending">No key</span> IDs are saved as Pending for a manual check.'
-      : `<span class="pill vf-approved">On</span> ${esc(name)} · ${esc(a.model)} · key ${esc(a.masked)}${a.source === "env" ? " (from the server .env)" : ""}`;
+    $("#aiState").innerHTML = a.on
+      ? `<span class="pill vf-approved">On</span> ${esc(a.model)} · key ${esc(a.masked)} (from the server .env)`
+      : '<span class="pill vf-pending">Off</span> AI_API_KEY is not set in the server .env: IDs are saved as Pending for a manual check.';
+    const u = a.usage || {};
+    const tile = (v: string, l: string) => `<div><b>${v}</b><span>${l}</span></div>`;
+    $("#aiCost").innerHTML = [
+      tile(String(u.uploads || 0), "ID uploads"),
+      tile(String(u.checked || 0), "Checked by AI"),
+      tile(money(u.usd || 0, u.inr || 0), "AI cost so far"),
+      tile(money(u.per_check_usd || 0, (u.per_check_usd || 0) * (u.rate || 88)), "Per check (average)"),
+    ].join("");
+    const note = `Estimate from OpenAI's prices, $1 = ₹${u.rate || 88}. Tokens: ${(u.tokens_in || 0).toLocaleString("en-IN")} in, ${(u.tokens_out || 0).toLocaleString("en-IN")} out${u.errors ? ` · ${u.errors} failed AI calls (left Pending)` : ""}. The exact bill is on platform.openai.com → Usage.`;
     const last = a.last ? `Last AI call: ${esc(a.last)}` : "";
-    $("#aiMsg").innerHTML = msg ? `<span style="color:${ok ? "#34d399" : "#f87171"}">${esc(msg)}</span>${last ? "<br>" + last : ""}` : last;
-    const model = $<HTMLInputElement>("#aiModel");
-    if (model && document.activeElement !== model && a.model) model.value = a.model;
+    $("#aiMsg").innerHTML = (msg ? `<span style="color:${ok ? "#34d399" : "#f87171"}">${esc(msg)}</span><br>` : "") + [last, esc(note)].filter(Boolean).join("<br>");
   }
   async function loadAi() {
     try { const a = await api("/api/admin/ai"); if (alive) paintAi(a); } catch { /* tab not allowed */ }
   }
-  scope.on($("#aiSave"), "click", async () => {
-    const key = $<HTMLInputElement>("#aiKey").value.trim(), model = $<HTMLInputElement>("#aiModel").value.trim();
-    try {
-      const a = await api("/api/admin/ai", { method: "PUT", body: { key, model } });
-      $<HTMLInputElement>("#aiKey").value = "";
-      paintAi(a, key ? "Key saved. Press Test to check it." : "Saved.", true); toast("AI settings saved");
-    } catch (err: any) { toast(err.message, "err"); }
-  });
   scope.on($("#aiTest"), "click", async () => {
     const b = $<HTMLButtonElement>("#aiTest"); b.disabled = true; b.textContent = "Testing…";
     try { const a = await api("/api/admin/ai/test", { method: "POST", body: {} }); paintAi(a, a.message, a.ok); }
     catch (err: any) { toast(err.message, "err"); }
-    finally { b.disabled = false; b.textContent = "Test"; }
-  });
-  scope.on($("#aiClear"), "click", async () => {
-    if (!confirm("Remove the saved AI key? New uploads will be Pending until a key is added.")) return;
-    try { paintAi(await api("/api/admin/ai", { method: "PUT", body: { clear: true } }), "Key removed.", true); }
-    catch (err: any) { toast(err.message, "err"); }
+    finally { b.disabled = false; b.textContent = "Test key"; }
   });
   /** Both documents side by side (served only to the admin). */
   function showIds(r: any) {

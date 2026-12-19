@@ -282,7 +282,8 @@ function idPublic(c: IdCheckRow) {
     gov: doc(c.gov), uni: doc(c.uni), names_match: !c.reasons.some((x) => x.startsWith("Names")) };
 }
 const idAdmin = (c: IdCheckRow) => ({ ...idPublic(c), context: c.context, college: c.college, created_at: c.created_at,
-  reviewed_by: c.reviewed_by, reviewed_at: c.reviewed_at, review_note: c.review_note, files: c.files });
+  reviewed_by: c.reviewed_by, reviewed_at: c.reviewed_at, review_note: c.review_note, files: c.files,
+  ai_model: "gpt-4.1-mini (preview)", cost_usd: PREVIEW_COST, cost_inr: PREVIEW_COST * 88 });
 /** A small copy of an uploaded photo for the preview's admin view (localStorage is small). */
 async function thumb(d: Row | undefined): Promise<{ url: string; pdf: boolean }> {
   const data = String(d?.data || ""), pdf = String(d?.type || "").includes("pdf");
@@ -655,22 +656,16 @@ on("PUT", "/api/admin/idcheck/:token", ({ db, s, body, params }) => {
   return { ok: true, check: idAdmin(ck!) };
 }, "admin");
 
-// AI key (preview: kept in the browser, never used: the preview has no AI)
-const aiState = (db: DB) => { const k = db.settings.ai_api_key || ""; const provider = k.startsWith("sk-ant-") ? "claude" : "gemini";
-  return { source: k ? "admin" : "none", provider: k ? provider : "", model: k ? db.settings.ai_model || (provider === "claude" ? "claude-opus-5-5" : "gemini-2.5-flash") : "",
-    masked: k ? `${k.slice(0, 4)}…${k.slice(-4)}` : "", last: db.settings.ai_last_status || "" }; };
+// AI (preview: no real AI; every simulated check is shown as one gpt-4.1-mini call of about 6,000 + 300 tokens)
+const PREVIEW_COST = (6000 * 0.40 + 300 * 1.60) / 1e6;
+const aiState = (db: DB) => {
+  const checks = db.idchecks || [], checked = checks.length, usd = checked * PREVIEW_COST;
+  return { on: true, provider: "OpenAI", model: "gpt-4.1-mini (preview)", masked: "sk-pr…view", last: db.settings.ai_last_status || "",
+    usage: { uploads: checks.length, checked, errors: 0, tokens_in: checked * 6000, tokens_out: checked * 300, usd, inr: usd * 88, rate: 88,
+      per_check_usd: checked ? PREVIEW_COST : 0 } };
+};
 on("GET", "/api/admin/ai", ({ db }) => aiState(db), "admin");
-on("PUT", "/api/admin/ai", ({ db, body }) => {
-  if (body.clear === true) db.settings.ai_api_key = "";
-  else if (typeof body.key === "string" && body.key.trim()) {
-    if (!/^[\x21-\x7e]{20,}$/.test(body.key.trim())) fail(400, "That doesn't look like an API key. Paste the whole key.");
-    db.settings.ai_api_key = body.key.trim();
-  }
-  if (typeof body.model === "string") db.settings.ai_model = body.model.trim().replace(/[^\w.:-]/g, "").slice(0, 80);
-  save();
-  return aiState(db);
-}, "super");
-on("POST", "/api/admin/ai/test", ({ db }) => ({ ok: false, message: db.settings.ai_api_key ? "The preview can't call the AI. Test on the live site." : "No AI key saved yet.", ...aiState(db) }), "super");
+on("POST", "/api/admin/ai/test", ({ db }) => ({ ok: false, message: "The preview can't call the AI. Test on the live site.", ...aiState(db) }), "super");
 
 // admin auth
 on("POST", "/api/admin/login", ({ db, s, body }) => {
