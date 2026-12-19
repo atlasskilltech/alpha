@@ -50,6 +50,10 @@ const TYPES = {
   ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".wav": "audio/wav",
 };
 
+// Long browser cache (1 year): a replaced file should get a new name, or visitors may keep the old one for a while.
+// Files uploaded earlier with a shorter cache are uploaded again once to get this header.
+const CACHE = "public, max-age=31536000";
+
 const walk = (dir) => readdirSync(dir).flatMap((n) => {
   const p = join(dir, n);
   return statSync(p).isDirectory() ? walk(p) : n.startsWith(".") ? [] : [p];
@@ -67,7 +71,7 @@ try {
     let same = false;
     try {
       const head = await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }));
-      same = head.ETag === `"${md5}"`;
+      same = head.ETag === `"${md5}"` && head.CacheControl === CACHE;
     } catch (e) {
       // 404: not uploaded yet. 403: same, when the key may not list the bucket (S3 hides missing files then).
       if (![403, 404].includes(e.$metadata?.httpStatusCode)) throw e;
@@ -78,7 +82,7 @@ try {
       await s3.send(new PutObjectCommand({
         Bucket: BUCKET, Key: key, Body: body,
         ContentType: TYPES[extname(file).toLowerCase()] || "application/octet-stream",
-        CacheControl: "public, max-age=86400",
+        CacheControl: CACHE,
       }));
     }
     uploaded++;

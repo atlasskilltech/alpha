@@ -155,8 +155,8 @@ export async function initRepNav() {
   const els = document.querySelectorAll("[data-rep-nav]");
   if (!els.length) return;
   try {
-    const me = await api<{ college: string }>("/api/rep/me");
-    els.forEach((el) => { el.textContent = me.college; el.classList.add("rep-on"); });
+    const me = await api<{ college: string | null }>("/api/rep/nav");
+    if (me.college) els.forEach((el) => { el.textContent = me.college; el.classList.add("rep-on"); });
   } catch { /* not logged in: keep the default label */ }
 }
 

@@ -31,7 +31,7 @@ export default function HomePage() {
   return (
     <>
       <div id="intro" className="intro intro-video">
-        <div className="iv-bg" data-src={media("intro-alpha-bg-tall.jpg")} aria-hidden="true" />
+        <div className="iv-bg" data-src={media("intro-alpha-bg-tall.webp")} aria-hidden="true" />
         <video
           className="iv-video"
           muted
@@ -39,9 +39,9 @@ export default function HomePage() {
           preload="auto"
           disablePictureInPicture
           disableRemotePlayback
-          poster={media("intro-alpha-start.jpg")}
+          poster={media("intro-alpha-start.webp")}
           src={media("intro-alpha.mp4")}
-          data-end={media("intro-alpha-end.jpg")}
+          data-end={media("intro-alpha-end.webp")}
           aria-label="ALPHA Intercollegiate Sports Fest. Rule the game."
         />
         <div className="i-foot">
@@ -52,7 +52,8 @@ export default function HomePage() {
 
       <section className="hero" id="top">
         {/* plays from the start and loops (home.ts); the ALPHA letters show the same video */}
-        <video id="heroVideo" autoPlay muted playsInline preload="auto" poster={media("hero-reel-poster.jpg")} aria-hidden="true">
+        {/* hero videos start after the page has loaded (home.ts), so they don't slow down the first screen */}
+        <video id="heroVideo" muted playsInline preload="none" poster={media("hero-reel-poster.webp")} aria-hidden="true">
           <source src={media("hero-reel.mp4")} type="video/mp4" media="(min-width: 769px)" />
           <source src={media("hero-reel-mobile.mp4")} type="video/mp4" />
         </video>
@@ -63,7 +64,7 @@ export default function HomePage() {
             <span className="sr-only">ALPHA · Intercollegiate Sports Fest at ATLAS SkillTech University, Mumbai</span>
             <b className="ht" aria-hidden="true">
               <b className="ht-fill">
-                <video className="ht-video" autoPlay muted playsInline preload="auto" tabIndex={-1}>
+                <video className="ht-video" muted playsInline preload="none" tabIndex={-1}>
                   <source src={media("hero-reel.mp4")} type="video/mp4" media="(min-width: 769px)" />
                   <source src={media("hero-reel-mobile.mp4")} type="video/mp4" />
                 </video>
@@ -132,7 +133,7 @@ export default function HomePage() {
 
         <div className="wrap">
           <div className="card aftermovie">
-            <video controls playsInline preload="metadata" poster={media("hero-poster.jpg")} src={media("hero-desktop.mp4")} />
+            <video controls playsInline preload="metadata" poster={media("hero-poster.webp")} src={media("hero-desktop.mp4")} />
           </div>
         </div>
       </section>

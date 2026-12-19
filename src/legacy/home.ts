@@ -38,11 +38,16 @@ export function initHome(scope: Scope, renderShelf: (list: ShelfEvent[]) => void
   // Gallery: photos and videos set in the admin portal (Legacy Gallery), in its order and tile sizes
   const gallery = document.getElementById("gallery");
   if (gallery) {
+    // the built-in legacy photos also have a 640px copy (photos/sm/): phones and small tiles load that one
+    const small = (url: string) => {
+      const m = url.match(/^(.*\/media\/photos\/)([\w-]+\.webp)$/);
+      return m ? ` srcset="${esc(m[1])}sm/${esc(m[2])} 640w, ${esc(url)} 1280w" sizes="(max-width: 768px) 50vw, 25vw" onerror="this.removeAttribute('srcset')"` : "";
+    };
     const paint = (list: GalleryItem[]) => {
       const items = list.map((it) => ({ ...it, url: mediaUrl(it.url) }));
       gallery.innerHTML = items.map((it, i) => `<figure class="shot ${it.size || ""}${it.kind === "video" ? " is-video" : ""}" data-src="${esc(it.url)}" data-kind="${it.kind}">${it.kind === "video"
         ? `<video src="${esc(it.url)}" muted loop playsinline autoplay preload="metadata" aria-label="ALPHA legacy video ${i + 1}"></video><span class="shot-play" aria-hidden="true">&#9654;</span>`
-        : `<img src="${esc(it.url)}" loading="lazy" decoding="async" alt="ALPHA legacy moment ${i + 1}">`}</figure>`).join("");
+        : `<img src="${esc(it.url)}"${small(it.url)} loading="lazy" decoding="async" alt="ALPHA legacy moment ${i + 1}">`}</figure>`).join("");
       reveal(scope, [...gallery.querySelectorAll(".shot")]);
     };
     api<GalleryItem[]>("/api/gallery")
@@ -66,6 +71,17 @@ export function initHome(scope: Scope, renderShelf: (list: ShelfEvent[]) => void
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const heroVideos = [document.getElementById("heroVideo"), document.querySelector(".ht-video")]
     .filter((x): x is HTMLVideoElement => x instanceof HTMLVideoElement);
+  // they start once the page has finished loading (plus a moment), so the first screen isn't slowed down by them
+  let heroReady = false;
+  const visible = new Map<HTMLVideoElement, boolean>();
+  const startHero = () => {
+    if (heroReady || !alive) return;
+    heroReady = true;
+    for (const v of heroVideos) { v.preload = "auto"; if (!reduce && visible.get(v) !== false) v.play().catch(() => {}); }
+  };
+  if (document.readyState === "complete") scope.timeout(startHero, 600);
+  else scope.on(window, "load", () => scope.timeout(startHero, 600), { once: true });
+  scope.timeout(startHero, 6000); // a very slow page: start anyway
   for (const v of heroVideos) {
     v.muted = true;
     const toStart = () => { if (v.duration > HERO_START) v.currentTime = HERO_START; };
@@ -74,10 +90,14 @@ export function initHome(scope: Scope, renderShelf: (list: ShelfEvent[]) => void
     scope.on(v, "timeupdate", () => { if (v.duration && v.currentTime >= v.duration - 0.3) toStart(); });
     scope.on(v, "ended", () => { toStart(); if (!reduce) v.play().catch(() => {}); });
     if (reduce) { v.pause(); continue; }
-    const io = new IntersectionObserver(([en]) => { if (en.isIntersecting) v.play().catch(() => {}); else v.pause(); }, { threshold: 0.15 });
+    const io = new IntersectionObserver(([en]) => {
+      visible.set(v, en.isIntersecting);
+      if (!heroReady) return;
+      if (en.isIntersecting) v.play().catch(() => {}); else v.pause();
+    }, { threshold: 0.15 });
     io.observe(v);
     scope.add(() => io.disconnect());
-    scope.on(document, "visibilitychange", () => (document.hidden ? v.pause() : v.play().catch(() => {})));
+    scope.on(document, "visibilitychange", () => (document.hidden ? v.pause() : heroReady && v.play().catch(() => {})));
   }
 
   loadEvents();

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { preconnect } from "react-dom";
+import { preconnect, preload } from "react-dom";
 import "./globals.css";
 import { Motion } from "@/legacy/Motion";
 import { SITE_DESCRIPTION, SITE_KEYWORDS, SITE_NAME, SITE_TITLE, SITE_URL, ORGANIZER } from "@/lib/site";
@@ -36,6 +36,9 @@ const MEDIA_ORIGIN = new URL(process.env.NEXT_PUBLIC_MEDIA_BASE || "https://atla
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   preconnect(MEDIA_ORIGIN); // videos and photos come from S3: open the connection early
+  // the two fonts of the first screen (ALPHA title and body text), fetched before the CSS asks for them
+  preload("/static/fonts/anton-latin-400-normal.woff2", { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
+  preload("/static/fonts/inter-latin-400-normal.woff2", { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
   return (
     <html lang="en">
       <body>

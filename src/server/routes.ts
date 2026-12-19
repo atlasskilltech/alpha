@@ -402,6 +402,13 @@ on("POST", "/api/rep/forgot-pin", async () => json({ ok: true, message: "PINs ar
 
 on("POST", "/api/rep/logout", async (c) => { delete c.s.rep; c.dirty = true; return json({ ok: true }); });
 
+// For the menu on every page: always 200, so logged-out visitors don't get a 401 error in the browser console.
+on("GET", "/api/rep/nav", async (c) => {
+  const r = c.s.rep;
+  const col = r ? await one("SELECT name FROM alpha_colleges WHERE id=? AND active=1", [r.college_id]) : null;
+  return json({ college: col ? col.name : null });
+});
+
 on("GET", "/api/rep/me", rep(async (_c, col, r) => json({
   college: col.name, role: r.role,
   cl: { name: col.cl_name, email: col.cl_email, phone: col.cl_phone },

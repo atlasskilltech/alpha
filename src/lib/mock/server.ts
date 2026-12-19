@@ -564,6 +564,10 @@ on("POST", "/api/rep/signup", ({ db, body }) => {
 });
 on("POST", "/api/rep/forgot-pin", () => ({ ok: true, message: "PINs are issued by the fest office. Contact them to get your PIN." }));
 on("POST", "/api/rep/logout", ({ s }) => { delete s.rep; setSession(s); return { ok: true }; });
+on("GET", "/api/rep/nav", ({ db, s }) => {
+  const col = s.rep ? db.colleges.find((c) => c.id === s.rep!.college_id && c.active) : undefined;
+  return { college: col ? col.name : null };
+});
 on("GET", "/api/rep/me", ({ db, s }) => {
   const col = repCollege(db, s);
   return { college: col.name, role: s.rep!.role, cl: { name: col.cl_name, email: col.cl_email, phone: col.cl_phone }, acl: { name: col.acl_name, email: col.acl_email, phone: col.acl_phone } };

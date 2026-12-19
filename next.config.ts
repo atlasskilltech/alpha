@@ -4,7 +4,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   devIndicators: false,
   agentRules: false,
-  experimental: { agentUpgrade: false },
+  experimental: { agentUpgrade: false, inlineCss: true },
   partialPrefetching: true,
   turbopack: {
     rules: {
