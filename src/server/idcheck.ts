@@ -104,26 +104,45 @@ const TITLES = new Set(["mr", "mrs", "ms", "miss", "dr", "shri", "smt", "kumari"
 /** A name as its words: lower case, accents, punctuation, extra spaces and titles (Mr, Ms, Shri…) removed. */
 export const nameWords = (s: unknown) => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
   .replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter((w) => w && !TITLES.has(w));
-/** Same full name: the same words (in any order, e.g. surname first). Initials or missing names do not match. */
+/**
+ * Same person's name. The order of the words does not matter (surname or father's name first or last), and one of the
+ * two may leave out a name the other has (e.g. the father's name: "Rathod Shubham Rajesh" = "Shubham Rathod"), but
+ * every word must be spelt exactly the same, and at least two words (first name + surname) must be in both.
+ * Initials do not count as a word.
+ */
 export function sameName(a: unknown, b: unknown) {
-  const x = nameWords(a).sort().join(" "), y = nameWords(b).sort().join(" ");
-  return Boolean(x) && x === y;
+  const x = new Set(nameWords(a).filter((w) => w.length > 1)), y = new Set(nameWords(b).filter((w) => w.length > 1));
+  if (!x.size || !y.size) return false;
+  const [small, big] = x.size <= y.size ? [x, y] : [y, x];
+  if (![...small].every((w) => big.has(w))) return false;
+  return small.size >= 2 || x.size === y.size; // a one-word name matches only the same one word
 }
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 /** A date of birth as YYYY-MM-DD, or YYYY when only the year is known; "" when it can't be read. */
 export function normDob(v: unknown): string {
-  const s = String(v ?? "").trim();
-  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
-  m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/); // DD/MM/YYYY (Indian documents)
-  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
-  m = s.match(/^(\d{4})$/);
-  return m ? m[1] : "";
+  const s = String(v ?? "").trim().replace(/\s+/g, " ");
+  const ok = (y: string, mo: string | number, d: string) => {
+    const mm = Number(mo), dd = Number(d);
+    return mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31 ? `${y}-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}` : "";
+  };
+  let m = s.match(/^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})$/); // YYYY-MM-DD
+  if (m) return ok(m[1], m[2], m[3]);
+  m = s.match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})$/); // DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY (Indian documents)
+  if (m) return ok(m[3], m[2], m[1]);
+  m = s.match(/^(\d{1,2})[ /.-]?([a-z]{3})[a-z]*[ /.,-]*(\d{4})$/i); // 07 Jun 2007, 07-JUN-2007
+  if (m && MONTHS.includes(m[2].toLowerCase())) return ok(m[3], MONTHS.indexOf(m[2].toLowerCase()) + 1, m[1]);
+  m = s.match(/(?:^|\D)(\d{4})$/); // only the year ("Year of Birth: 2007")
+  return m && Number(m[1]) > 1900 ? m[1] : "";
 }
 /** null: nothing to compare (the document has no date of birth). */
 function dobMatches(entered: string, onDoc: string): boolean | null {
   const e = normDob(entered), d = normDob(onDoc);
   if (!e || !d) return null;
-  return d.length === 4 ? e.slice(0, 4) === d : e === d;
+  if (e.length === 4 || d.length === 4) return e.slice(0, 4) === d.slice(0, 4);
+  if (e === d) return true;
+  // 07/06/2007 can be read as 7 June or 6 July: when both the day and the month are 12 or less, either reading counts
+  const [y1, m1, d1] = e.split("-"), [y2, m2, d2] = d.split("-");
+  return y1 === y2 && m1 === d2 && d1 === m2 && Number(m1) <= 12 && Number(d1) <= 12;
 }
 const idNorm = (v: unknown) => String(v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 /** An ID number for display: only the last 4 characters. */
@@ -162,7 +181,7 @@ const common = {
   edit_signs: { type: "boolean", description: "There are signs the document was digitally edited or manipulated (mismatched fonts, pasted text or photo, inconsistent layout, sample/specimen marks)." },
   edit_note: { type: "string", description: "What looks edited, or empty." },
   name_on_document: { type: "string", description: "The holder's full name exactly as printed, or empty if it can't be read." },
-  dob_on_document: { type: "string", description: "Date of birth printed on the document as YYYY-MM-DD; only the year (YYYY) if only the year is printed; empty if there is none or it can't be read." },
+  dob_on_document: { type: "string", description: "Date of birth exactly as printed on the document, character for character (e.g. 07/06/2007, 07-06-2007, 07 Jun 2007, or only 2007 for a year of birth); do not convert or reorder it. Empty if there is none or it can't be read." },
   problem: { type: "string", description: "One short sentence on what is wrong with this document, or empty when nothing is wrong." },
 };
 const GOV_SCHEMA = {
@@ -412,6 +431,15 @@ async function decide(r: AiResult, o: { name: string; dob: string; college: stri
     if (!uName) bad(ud, "University ID: the name does not match the registration details.");
     if (uDob === false) bad(ud, "University ID: the date of birth does not match the registration details.");
     if (instOk === false) bad(ud, "University ID: the college on the card does not match the college of this registration.");
+  }
+  // the two documents must agree with each other on everything both of them show
+  const cross = { name: g.name_on_document && u.name_on_document ? sameName(g.name_on_document, u.name_on_document) : null,
+    dob: dobMatches(normDob(g.dob_on_document), u.dob_on_document) };
+  gd.matches.name_on_university_id = cross.name; gd.matches.dob_on_university_id = cross.dob;
+  ud.matches.name_on_government_id = cross.name; ud.matches.dob_on_government_id = cross.dob;
+  if (u.document_kind === "college_id_card" && !ud.reasons.length) {
+    if (cross.name === false) bad(ud, "University ID: the name does not match the name on the Government ID.");
+    if (cross.dob === false) bad(ud, "University ID: the date of birth does not match the Government ID.");
   }
   if (ud.reasons.length) ud.status = "rejected";
   else if (u.edit_signs) {
