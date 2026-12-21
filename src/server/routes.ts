@@ -19,7 +19,7 @@ import { readSession, sessionCookie, type SessionData } from "./session";
 import { pushSheetTabs, scheduleSheetTabs } from "./sheetTabs";
 import { galleryItems, galleryKind, galleryType, readGalleryLocal, removeGalleryFile, saveGallery, storeGalleryFile } from "./gallery";
 import { isTileSize, type GalleryItem } from "@/lib/gallery";
-import { checkAdmin, checkPublic, decodeDoc, getCheck, normDob, readIdFile, rerunCheck, reviewCheck, runIdCheck, aiStatus, testAi, docStatuses, sameName } from "./idcheck";
+import { checkAdmin, checkPublic, decodeDoc, getCheck, normDob, readIdFile, rerunCheck, reviewCheck, runIdCheck, aiStatus, testAi, docStatuses, sameName, OLD_CHECK_SQL, recheckOld, aiReady } from "./idcheck";
 import { extOf, findTrack, MUSIC_EXT, readLocal, contentType, removeTrack, secureFilename, storeTrack, trackUrl, tracks } from "./music";
 
 // ------------------------------------------------------------------ request context
@@ -1115,7 +1115,7 @@ on("GET", "/api/admin/verification", tab("verify")(async () => {
     if (!used.has(ck.token)) rows.push({ role: ck.context || "", name: ck.name, email: "", phone: "", college: ck.college || "", college_id: null,
       prnc_code: "", unused: true, check: await checkAdmin(ck) });
   }
-  return json({ rows });
+  return json({ rows, old_checks: (await q(OLD_CHECK_SQL)).length });
 }));
 
 // AI for the ID check (OpenAI, key in AI_API_KEY): status and what it has cost so far. The key is never sent back.
@@ -1149,6 +1149,15 @@ on("POST", "/api/admin/idcheck/:token/rerun", tab("verify")(async (c) => {
     if (!ck) return json({ error: "ID check not found" }, 404);
     return json({ ok: true, check: await checkAdmin((await getCheck(c.p.token))!, true) });
   } catch (e) { return json({ error: String((e as Error).message || e) }, 400); }
+}));
+
+/** Runs every upload that was checked under the old rules (and not reviewed by hand) through the current check. */
+on("POST", "/api/admin/idcheck/recheck-old", tab("verify")(async (c) => {
+  if (!(await aiReady())) return json({ error: "AI_API_KEY is not set on the server, so nothing can be checked again." }, 503);
+  const w = await who(c);
+  const n = await recheckOld(w?.email || "Admin Department");
+  if (n < 0) return json({ error: "A re-check is already running. Refresh in a few minutes." }, 409);
+  return json({ ok: true, count: n, message: n ? `Checking ${n} old upload${n === 1 ? "" : "s"} again in the background. Refresh in a few minutes.` : "No old uploads to check again." });
 }));
 
 /**

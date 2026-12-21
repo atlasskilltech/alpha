@@ -319,6 +319,26 @@ async function splitPrnc(c: PoolConnection) {
   if (moved) console.log(`[alpha] PRNC split: ${moved} entries moved out of their colleges, ${created} PRNC records created`);
 }
 
+/**
+ * Once: ID checks approved by the old rules (before per-document results) went through with looser checks, so they
+ * go back to Pending until they are checked again (Admin → Verification → "Re-check old uploads"). Pending still lets
+ * the person take part; checks the fest office reviewed by hand keep their result.
+ */
+async function reopenOldIdChecks(c: PoolConnection) {
+  const [done] = await c.query<RowDataPacket[]>("SELECT 1 FROM alpha_settings WHERE `key`='idcheck_reopen_v1'");
+  if (done.length) return;
+  const [rows] = await c.query<RowDataPacket[]>(
+    "SELECT id FROM alpha_id_checks WHERE status='approved' AND (detail IS NULL OR detail='') AND (reviewed_at IS NULL OR reviewed_at='')");
+  for (const r of rows) {
+    await c.query("UPDATE alpha_id_checks SET status='pending', gov_status='pending', uni_status='pending' WHERE id=?", [r.id]);
+    await c.query("INSERT INTO alpha_id_check_log (check_id, at, by_who, action, from_status, to_status, note) VALUES (?,?,?,?,?,?,?)",
+      [r.id, nowIso(), "system", "reopened", "approved", "pending", "approved under the old rules; needs a re-check"]);
+  }
+  await c.query("INSERT INTO alpha_settings (`key`, value) VALUES ('idcheck_reopen_v1', ?) ON DUPLICATE KEY UPDATE value=VALUES(value)",
+    [`${nowIso()} - ${rows.length} checks set back to pending`]);
+  if (rows.length) console.log(`[alpha] ${rows.length} ID checks approved under the old rules set back to Pending`);
+}
+
 async function initDb() {
   const c: PoolConnection = await pool().getConnection();
   try {
@@ -366,6 +386,7 @@ async function initDb() {
     await syncCatalog(c);
     await threeDigitPrncCodes(c);
     await splitPrnc(c);
+    await reopenOldIdChecks(c);
     // the AI key now lives only in AI_API_KEY (.env): forget the key once pasted in the admin panel
     await c.query("DELETE FROM alpha_settings WHERE `key` IN ('ai_api_key','ai_model')");
     const [admins] = await c.query<RowDataPacket[]>("SELECT 1 FROM alpha_admin_users LIMIT 1");

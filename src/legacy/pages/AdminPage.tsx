@@ -325,7 +325,10 @@ export function AdminPage() {
               </div>
               <div id="vfStats" className="stats adm-stats4" style={{ margin: 0 }}></div>
               <Exp k="verify" label="Everyone with their ID status and PRNC Code" />
-              <button type="button" className="btn btn-primary btn-sm" id="vfBulk" style={{ marginTop: 12 }} disabled>Approve all AI-passed</button>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+                <button type="button" className="btn btn-primary btn-sm" id="vfBulk" disabled>Approve all AI-passed</button>
+                <button type="button" className="btn btn-ghost btn-sm" id="vfRecheck" disabled>Re-check old uploads</button>
+              </div>
             </div>
             <div className="toolbar">
               <input id="vfQ" placeholder="Search name, college, event, ref, PRNC code…" />

@@ -1207,6 +1207,8 @@ export function initAdmin(scope: Scope) {
       .map(([l, v]) => `<div class="card stat"><b>${v}</b><span>${l}</span></div>`).join("");
     const bulk = $<HTMLButtonElement>("#vfBulk");
     bulk.textContent = `Approve all AI-passed (${ap})`; bulk.disabled = !ap;
+    const old = $<HTMLButtonElement>("#vfRecheck");
+    old.textContent = `Re-check old uploads (${d.old_checks || 0})`; old.disabled = !d.old_checks;
     paintVerify();
   }
   const docChip = (label: string, d: any) => d ? `<div class="vf-docline"><span class="muted">${label}</span> <span class="pill vf-${DOC_CLS[d.status] || "missing"}">${esc(DOC_TXT[d.status] || d.status)}</span></div>` : "";
@@ -1233,6 +1235,11 @@ export function initAdmin(scope: Scope) {
   scope.on($("#vfRows"), "click", (e: Event) => {
     const v = (e.target as Element).closest<HTMLElement>("[data-vview]");
     if (v) showIds(VF.find((r) => r.check?.token === v.dataset.vview));
+  });
+  scope.on($("#vfRecheck"), "click", async () => {
+    if (!confirm("Check every upload made under the old rules again with the AI? This uses AI credits (about one check each).")) return;
+    try { const r = await api("/api/admin/idcheck/recheck-old", { body: {} }); toast(r.message); }
+    catch (err: any) { toast(err.message, "err"); }
   });
   scope.on($("#vfBulk"), "click", async () => {
     const n = VF.filter((r) => aiPassed(r.check)).length;
