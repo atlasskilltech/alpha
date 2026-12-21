@@ -1181,3 +1181,27 @@ input.phone-bad{border-color:var(--bad)!important;box-shadow:0 0 0 3px rgba(255,
    was recomputed each frame), and the film grain stays still instead of moving all the time */
 .reveal{filter:none;transition:opacity .9s cubic-bezier(.2,.8,.2,1) var(--d,0ms),transform .9s cubic-bezier(.2,.8,.2,1) var(--d,0ms)}
 body::after{animation:none}
+/* ID check: date of birth and one card per document */
+.idv-dobrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 0 10px;font-size:.86rem;color:#fff}
+.idv-dobrow small{color:var(--muted);font-size:.74rem;margin-left:4px}
+.idv-dobrow input{flex:0 1 200px;min-width:160px}
+.idv-docs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.idv-doc{padding:10px 12px;border-radius:10px;background:rgba(3,5,10,.5);border:1px solid var(--line);font-size:.82rem;min-width:0}
+.idv-doc.ok{border-color:rgba(46,229,157,.45)}.idv-doc.wait{border-color:rgba(255,192,77,.45)}.idv-doc.bad{border-color:rgba(255,92,108,.5)}
+.idv-doc-h{display:flex;justify-content:space-between;gap:8px;align-items:center;color:var(--muted);font-size:.7rem;text-transform:uppercase;letter-spacing:.08em}
+.idv-chip{font-size:.72rem;letter-spacing:.02em;text-transform:none;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.08);color:#fff}
+.idv-chip.ok{background:rgba(46,229,157,.16);color:var(--ok)}.idv-chip.wait{background:rgba(255,192,77,.16);color:var(--warn)}.idv-chip.bad{background:rgba(255,92,108,.16);color:var(--bad)}
+.idv-doc-n{margin-top:6px;color:#fff;font-weight:600;overflow-wrap:anywhere}.idv-doc-n small{color:var(--muted);font-weight:400;margin-left:4px}
+.idv-doc ul{margin:6px 0 0 16px;color:#ffd0d5}
+.idv-doc .idv-link{margin-top:6px}
+@media (max-width:560px){.idv-docs,.idv-files{grid-template-columns:1fr}}
+.idv-file[hidden]{display:none}.idv-files:has(.idv-file[hidden]){grid-template-columns:1fr}
+/* admin ID review: per-document status, what was read and matched, history */
+.vf-docline{margin-top:4px;font-size:.74rem;white-space:nowrap}
+.vf-docline .pill{font-size:.7rem;padding:1px 7px}
+.vf-fields{margin-top:8px;font-size:.8rem;line-height:1.6;overflow-wrap:anywhere}
+.vf-matches{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:.78rem}
+.vf-reasons{margin:6px 0 0 16px;font-size:.8rem;color:#ffd0d5}
+.vf-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.vf-log{margin:6px 0 0 18px;font-size:.8rem;line-height:1.6}
+.clacl-flag{margin-top:4px;font-size:.74rem;color:var(--warn);max-width:260px}

@@ -129,9 +129,11 @@ const SCHEMA = [
     ip VARCHAR(64) DEFAULT '', created_at VARCHAR(32) NOT NULL, updated_at VARCHAR(32) NULL,
     INDEX (status), INDEX (created_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-  // PRNC: one per college. Registers on /prnc, gets its PRNC Code only after registering, logs in with email + code.
+  // PRNC: independent individual registrations (any number per college), each with its own PRNC Code, created only
+  // after registering. Logs in with email + code. Not linked to a college record or its CL / ACL: college_name is
+  // information only (college_id is left from the old one-PRNC-per-college system and is no longer used).
   `CREATE TABLE IF NOT EXISTS alpha_prnc (
-    id INT AUTO_INCREMENT PRIMARY KEY, college_id INT NOT NULL UNIQUE, code VARCHAR(30) NOT NULL UNIQUE,
+    id INT AUTO_INCREMENT PRIMARY KEY, college_id INT NULL, code VARCHAR(30) NOT NULL UNIQUE,
     name VARCHAR(255) NOT NULL, email VARCHAR(190) NOT NULL UNIQUE, phone VARCHAR(40) NOT NULL, city VARCHAR(120) DEFAULT '',
     active TINYINT NOT NULL DEFAULT 1, code_mail VARCHAR(255) DEFAULT '', submitted_at VARCHAR(32) NULL,
     created_at VARCHAR(32) NOT NULL, updated_at VARCHAR(32) NULL
@@ -156,6 +158,12 @@ const SCHEMA = [
     gov_type VARCHAR(60) DEFAULT '', uni_type VARCHAR(60) DEFAULT '', stored VARCHAR(8) DEFAULT 'local', ip VARCHAR(64) DEFAULT '',
     reviewed_by VARCHAR(190) DEFAULT '', reviewed_at VARCHAR(32) NULL, review_note TEXT NULL, created_at VARCHAR(32) NOT NULL,
     INDEX (status)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  // ID verification audit trail: every status change of a check (automatic result, admin review, override, re-run)
+  `CREATE TABLE IF NOT EXISTS alpha_id_check_log (
+    id INT AUTO_INCREMENT PRIMARY KEY, check_id INT NOT NULL, at VARCHAR(32) NOT NULL, by_who VARCHAR(190) DEFAULT '',
+    action VARCHAR(40) NOT NULL, from_status VARCHAR(40) DEFAULT '', to_status VARCHAR(40) DEFAULT '', note TEXT NULL,
+    INDEX (check_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 ];
 
@@ -238,12 +246,13 @@ async function syncCatalog(c: PoolConnection) {
   }
 }
 
-/** PRNC Codes are 3 digits, 000 to 999, picked at random. Codes in the old ALPHA-XXX-1234 form are replaced once. */
+/** PRNC Codes are digits (3 digits for the first ones, 4 digits since every member has their own). Codes in the old
+ *  ALPHA-XXX-1234 form are replaced once by a free 3-digit code. */
 async function threeDigitPrncCodes(c: PoolConnection) {
   const [rows] = await c.query<RowDataPacket[]>("SELECT id, code FROM alpha_prnc ORDER BY id");
-  const used = new Set(rows.map((r) => String(r.code)).filter((x) => /^\d{3}$/.test(x)));
+  const used = new Set(rows.map((r) => String(r.code)).filter((x) => /^\d{3,4}$/.test(x)));
   for (const r of rows) {
-    if (/^\d{3}$/.test(String(r.code))) continue;
+    if (/^\d{3,4}$/.test(String(r.code))) continue;
     const free = Array.from({ length: 1000 }, (_, i) => String(i).padStart(3, "0")).filter((x) => !used.has(x));
     if (!free.length) { console.error("[alpha] no free 3-digit PRNC Code left"); return; }
     const code = free[Math.floor(Math.random() * free.length)];
@@ -251,6 +260,63 @@ async function threeDigitPrncCodes(c: PoolConnection) {
     await c.query("UPDATE alpha_prnc SET code=?, updated_at=? WHERE id=?", [code, nowIso(), r.id]);
     console.log(`[alpha] PRNC ${r.id}: code ${r.code} changed to ${code}`);
   }
+}
+
+/** A free PRNC Code: 4 digits, picked at random among the unused ones. */
+export async function freePrncCode(c?: PoolConnection) {
+  const [rows] = await (c || pool()).query<RowDataPacket[]>("SELECT code FROM alpha_prnc");
+  const used = new Set(rows.map((r) => String(r.code)));
+  const free: string[] = [];
+  for (let i = 0; i < 10000; i++) { const x = String(i).padStart(4, "0"); if (!used.has(x)) free.push(x); }
+  if (!free.length) throw new Error("No PRNC Code is free");
+  return free[Math.floor(Math.random() * free.length)];
+}
+
+/**
+ * Once: PRNC becomes an independent system of individual registrations.
+ * - The one-PRNC-per-college rule is removed from the table (college_id is no longer unique, and no longer used:
+ *   the college name is kept as information in college_name).
+ * - Entries that a college's PRNC submitted (registered_by "PRNC · …") move out of the college: each entry's
+ *   participant / captain gets their own PRNC record and code (an existing PRNC with the same email is reused),
+ *   the entry is marked source='prnc' with that prnc_id, and its college_id is cleared, so CL / ACL no longer see it.
+ *   Nothing is deleted and existing codes are kept. New codes are not emailed here: the admin sends them from the PRNC tab.
+ */
+async function splitPrnc(c: PoolConnection) {
+  const [done] = await c.query<RowDataPacket[]>("SELECT 1 FROM alpha_settings WHERE `key`='prnc_split_v1'");
+  if (done.length) return;
+  const [idx] = await c.query<RowDataPacket[]>(
+    "SELECT DISTINCT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='alpha_prnc' AND COLUMN_NAME='college_id' AND NON_UNIQUE=0");
+  for (const i of idx) await c.query(`ALTER TABLE alpha_prnc DROP INDEX \`${i.INDEX_NAME}\``);
+  await c.query("ALTER TABLE alpha_prnc MODIFY college_id INT NULL");
+  const [ri] = await c.query<RowDataPacket[]>(
+    "SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='alpha_registrations' AND COLUMN_NAME='prnc_id'");
+  if (!ri.length) await c.query("ALTER TABLE alpha_registrations ADD INDEX (prnc_id)");
+  await c.query("UPDATE alpha_prnc p JOIN alpha_colleges c ON c.id = p.college_id SET p.college_name = c.name WHERE p.college_name = '' OR p.college_name IS NULL");
+
+  const [coords] = await c.query<RowDataPacket[]>("SELECT * FROM alpha_prnc WHERE college_id IS NOT NULL");
+  const byCollege = new Map(coords.map((p) => [p.college_id, p]));
+  const [regs] = await c.query<RowDataPacket[]>(
+    "SELECT * FROM alpha_registrations WHERE registered_by LIKE 'PRNC%' AND (source IS NULL OR source='contingent') AND prnc_id IS NULL");
+  let moved = 0, created = 0;
+  for (const r of regs) {
+    const coord = byCollege.get(r.college_id);
+    const email = String(r.email || "").toLowerCase();
+    const [have] = await c.query<RowDataPacket[]>("SELECT id FROM alpha_prnc WHERE email=?", [email]);
+    let pid: number;
+    if (have.length) pid = have[0].id;
+    else {
+      const code = await freePrncCode(c);
+      const [ins] = await c.query<ResultSetHeader>(`INSERT INTO alpha_prnc (college_id,code,name,email,phone,city,active,created_at,id_check,college_name,added_by)
+        VALUES (NULL,?,?,?,?,?,1,?,?,?,?)`, [code, r.name, email, r.phone || "", coord?.city || "", r.created_at || nowIso(), r.id_check || "",
+        r.college || coord?.college_name || "", coord?.id ?? null]);
+      pid = ins.insertId; created++;
+    }
+    await c.query("UPDATE alpha_registrations SET source='prnc', prnc_id=?, college_id=NULL WHERE id=?", [pid, r.id]);
+    moved++;
+  }
+  await c.query("UPDATE alpha_prnc SET college_id=NULL");
+  await c.query("INSERT INTO alpha_settings (`key`, value) VALUES ('prnc_split_v1', ?)", [`${nowIso()} - ${moved} entries moved, ${created} PRNC records created`]);
+  if (moved) console.log(`[alpha] PRNC split: ${moved} entries moved out of their colleges, ${created} PRNC records created`);
 }
 
 async function initDb() {
@@ -281,6 +347,16 @@ async function initDb() {
       // what each AI ID check cost (OpenAI model, tokens in / out, US$)
       ["alpha_id_checks", "ai_model", "VARCHAR(60) DEFAULT ''"], ["alpha_id_checks", "ai_in", "INT DEFAULT 0"],
       ["alpha_id_checks", "ai_out", "INT DEFAULT 0"], ["alpha_id_checks", "ai_cost", "DECIMAL(12,6) DEFAULT 0"],
+      // ID check v2: each document has its own status; date of birth; hashed ID numbers (repeat use, CL/ACL match);
+      // the earlier attempt this one replaces; per-document detail for the admin
+      ["alpha_id_checks", "dob", "VARCHAR(10) DEFAULT ''"], ["alpha_id_checks", "gov_status", "VARCHAR(14) DEFAULT ''"],
+      ["alpha_id_checks", "uni_status", "VARCHAR(14) DEFAULT ''"], ["alpha_id_checks", "gov_hash", "VARCHAR(64) DEFAULT ''"],
+      ["alpha_id_checks", "uni_hash", "VARCHAR(64) DEFAULT ''"], ["alpha_id_checks", "prev_token", "VARCHAR(40) DEFAULT ''"],
+      ["alpha_id_checks", "detail", "MEDIUMTEXT NULL"],
+      // PRNC: independent individuals. college_name (information only), who added them (team captain's PRNC id)
+      ["alpha_prnc", "college_name", "VARCHAR(255) DEFAULT ''"], ["alpha_prnc", "added_by", "INT NULL"],
+      // event entries: contingent (CL / ACL / admin, under a college) or prnc (a PRNC member, no college link)
+      ["alpha_registrations", "source", "VARCHAR(12) DEFAULT 'contingent'"], ["alpha_registrations", "prnc_id", "INT NULL"],
     ];
     for (const [table, col, def] of added) {
       const [have] = await c.query<RowDataPacket[]>(
@@ -289,6 +365,7 @@ async function initDb() {
     }
     await syncCatalog(c);
     await threeDigitPrncCodes(c);
+    await splitPrnc(c);
     // the AI key now lives only in AI_API_KEY (.env): forget the key once pasted in the admin panel
     await c.query("DELETE FROM alpha_settings WHERE `key` IN ('ai_api_key','ai_model')");
     const [admins] = await c.query<RowDataPacket[]>("SELECT 1 FROM alpha_admin_users LIMIT 1");

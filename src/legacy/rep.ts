@@ -208,7 +208,8 @@ export function initRep(scope: Scope) {
     const multi = CARD && CARD.cats.length > 1 ? CARD : null;
     const catSelect = multi ? `<div class="field cat-pick"><label for="catSel">Category *</label><select id="catSel">${multi.cats.map(({ ev: x, label }) =>
       `<option value="${esc(x.slug)}" ${x.slug === ev.slug ? "selected" : ""} ${x.reg_open ? "" : "disabled"}>${esc(label)}${x.reg_open ? "" : ` (${esc(x.status_label || "Coming Soon")})`}</option>`).join("")}</select></div>` : "";
-    const form = ev.reg_open ? `<form id="regForm" novalidate>${body}
+    const clNote = ev.kind === "pair" ? "" : `<div class="pr-note">CLs and ACLs are not eligible to participate in ALPHA events.</div>`;
+    const form = ev.reg_open ? `<form id="regForm" novalidate>${clNote}${body}
       <div id="err"></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
         <button class="btn btn-primary" type="submit" id="submitBtn">Register &amp; send confirmation</button>

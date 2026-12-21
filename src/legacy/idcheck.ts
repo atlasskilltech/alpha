@@ -1,10 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * ID verification box, used for every participant on the CL/ACL sign-up, the CL/ACL registration form, the PRNC
- * sign-up and the PRNC entry form. The person picks a Government ID and a University ID; as soon as both are chosen
- * they are sent to /api/idcheck with the name typed next to them, and the box shows a green tick (Approved), a red
- * cross with the reasons (Rejected: re-upload) or "waiting for the fest office" (Pending). The token it gets back is
- * sent with the form; the server refuses the form without a passing check.
+ * sign-up and the PRNC entry form. The person enters the date of birth and picks a Government ID and a University ID;
+ * as soon as both are chosen they are sent to /api/idcheck with the name typed next to them. Each document gets its own
+ * status (Verified, Pending review, Rejected, Verification Error) and can be replaced on its own; the whole check is
+ * Verified only when both documents are. The token it gets back is sent with the form; the server refuses the form
+ * without a passing check.
  */
 import { api, esc, Scope, toast } from "./common";
 
@@ -19,9 +20,11 @@ export function idBox(role: string, token = "") {
     </label>`;
   return `<div class="idv" data-role="${esc(role)}" data-token="${esc(token)}">
     <div class="idv-head"><span>ID verification *</span><span class="idv-tag"></span></div>
+    <label class="idv-dobrow"><span>Date of birth * <small>as printed on the Government ID</small></span>
+      <input type="date" class="idv-dob" max="${new Date().toISOString().slice(0, 10)}" min="1950-01-01"></label>
     <div class="idv-files">
-      ${pick("gov", "Government ID", "Aadhaar, PAN, Passport, Licence, Voter ID")}
-      ${pick("uni", "University ID", "College / University ID card")}
+      ${pick("gov", "Government ID", "Aadhaar, PAN, Passport, Driving Licence, Voter ID")}
+      ${pick("uni", "University ID", "Your college / university ID card (not ABC / APAAR, marksheet or fee receipt)")}
     </div>
     <div class="idv-out"></div>
   </div>`;
@@ -63,61 +66,98 @@ async function prepare(f: File): Promise<{ type: string; data: string }> {
   }
 }
 
+const CHIP: Record<string, [string, string]> = {
+  verified: ["ok", "Verified"], pending: ["wait", "Pending review"], rejected: ["bad", "Rejected"],
+  error: ["bad", "Verification Error"], not_uploaded: ["", "Not Uploaded"],
+};
+
+/** One document's card: its status, what was read (ID number masked), the reasons, and a Replace button. */
+function docCard(which: "gov" | "uni", d: any, canReplace: boolean) {
+  const title = which === "gov" ? "Government ID" : "University ID";
+  const [cls, label] = CHIP[d?.status] || CHIP.not_uploaded;
+  const reasons = (d?.reasons || []).filter(Boolean);
+  return `<div class="idv-doc ${cls}"><div class="idv-doc-h"><span>${title}</span><b class="idv-chip ${cls}">${label}</b></div>
+    ${d?.name ? `<div class="idv-doc-n">${esc(d.name)}${d.id_number ? ` <small>${esc(d.id_number)}</small>` : ""}</div>` : ""}
+    ${reasons.length && d?.status !== "verified" ? `<ul>${reasons.map((x: string) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    ${canReplace ? `<button type="button" class="idv-link" data-idv-replace="${which}">Replace ${title}</button>` : ""}</div>`;
+}
+
 function paint(box: HTMLElement, r: any) {
   const out = box.querySelector<HTMLElement>(".idv-out")!, tag = box.querySelector<HTMLElement>(".idv-tag")!;
   box.dataset.status = r?.status || "";
   box.classList.remove("ok", "bad", "wait", "busy");
   if (!r) { out.innerHTML = ""; tag.textContent = ""; return; }
-  const row = (label: string, d: any) => d ? `<div class="idv-read"><span>${label}</span><b>${esc(d.name || "—")}</b>${d.id_number ? `<small>${esc(d.id_number)}</small>` : ""}</div>` : "";
-  const read = r.gov || r.uni ? `<div class="idv-reads">${row("Government ID", r.gov)}${row("University ID", r.uni)}</div>` : "";
+  const cards = `<div class="idv-docs">${docCard("gov", r.gov, r.gov?.status !== "verified")}${docCard("uni", r.uni, r.uni?.status !== "verified")}</div>`;
+  const again = `<button type="button" class="idv-link" data-idv-redo>Upload both documents again</button>`;
   if (r.status === "approved") {
-    box.classList.add("ok"); tag.textContent = "Approved";
-    out.innerHTML = `<div class="idv-res"><div class="idv-big">✓</div><div><b>Approved</b><p>Identity verified${r.reviewed ? " by the fest office" : ""}. Continue to the next step.</p></div></div>${read}
-      <button type="button" class="idv-link" data-idv-redo>Upload different IDs</button>`;
+    box.classList.add("ok"); tag.textContent = "Verified";
+    out.innerHTML = `<div class="idv-res"><div class="idv-big">✓</div><div><b>Verified</b><p>Both documents are verified${r.reviewed ? " by the fest office" : ""}. Continue to the next step.</p></div></div>${cards}${again}`;
   } else if (r.status === "rejected") {
-    box.classList.add("bad"); tag.textContent = "Rejected";
-    out.innerHTML = `<div class="idv-res"><div class="idv-big">✕</div><div><b>Rejected</b>
-      <ul>${(r.reasons || []).map((x: string) => `<li>${esc(x)}</li>`).join("") || "<li>The documents could not be verified.</li>"}</ul>
-      <p>${RE_UPLOAD}</p></div></div>${read}
-      <button type="button" class="btn btn-ghost btn-sm" data-idv-redo>Re-upload documents</button>`;
+    box.classList.add("bad"); tag.textContent = "Action required";
+    out.innerHTML = `<div class="idv-res"><div class="idv-big">✕</div><div><b>Action required</b>
+      <p>Replace the document marked below. ${RE_UPLOAD}</p></div></div>${cards}${again}`;
   } else {
-    box.classList.add("wait"); tag.textContent = "Pending";
-    out.innerHTML = `<div class="idv-res"><div class="idv-big">⏳</div><div><b>Uploaded · waiting for the fest office</b>
-      <p>${esc((r.reasons || [])[0] || "The fest office will check these IDs.")} You can continue.</p></div></div>
-      <button type="button" class="idv-link" data-idv-redo>Upload different IDs</button>`;
+    box.classList.add("wait"); tag.textContent = "Pending review";
+    out.innerHTML = `<div class="idv-res"><div class="idv-big">⏳</div><div><b>Uploaded · pending review by the fest office</b>
+      <p>You can continue. The fest office confirms the documents before the event.</p></div></div>${cards}${again}`;
   }
 }
 
 function reset(box: HTMLElement) {
   files.set(box, {});
-  box.dataset.token = ""; box.dataset.name = "";
+  box.dataset.token = ""; box.dataset.name = ""; box.dataset.prev = ""; box.dataset.replace = "";
   box.querySelectorAll<HTMLInputElement>("input[type=file]").forEach((i) => { i.value = ""; });
-  box.querySelectorAll<HTMLElement>(".idv-file").forEach((l) => l.classList.remove("has"));
+  box.querySelectorAll<HTMLElement>(".idv-file").forEach((l) => { l.classList.remove("has"); l.hidden = false; });
   box.querySelectorAll<HTMLElement>(".idv-fname").forEach((e) => { e.textContent = "Choose photo or PDF"; });
   box.querySelector(".idv-files")?.removeAttribute("hidden");
   paint(box, null);
 }
 
+/** Opens one document's picker to replace it; the other document is kept from the last attempt. */
+function replaceDoc(box: HTMLElement, which: "gov" | "uni") {
+  const prev = box.dataset.token || box.dataset.prev || "";
+  files.set(box, {});
+  box.dataset.prev = prev; box.dataset.replace = which; box.dataset.token = "";
+  box.querySelectorAll<HTMLElement>(".idv-file").forEach((l) => {
+    l.hidden = l.dataset.doc !== which; l.classList.remove("has");
+    l.querySelector<HTMLInputElement>("input")!.value = "";
+    l.querySelector<HTMLElement>(".idv-fname")!.textContent = "Choose photo or PDF";
+  });
+  box.querySelector(".idv-files")?.removeAttribute("hidden");
+  box.querySelector<HTMLInputElement>(`input[data-doc="${which}"]`)?.click();
+}
+
+const dobOf = (box: HTMLElement) => box.querySelector<HTMLInputElement>(".idv-dob")?.value || "";
+
 async function verify(box: HTMLElement) {
   const f = files.get(box) || {};
-  if (!f.gov || !f.uni) return;
+  const replace = box.dataset.replace as "gov" | "uni" | "";
+  if (replace ? !f[replace] : !f.gov || !f.uni) return;
   const nm = nameInput(box)?.value.trim() || "";
   const out = box.querySelector<HTMLElement>(".idv-out")!;
   if (!nm) {
     out.innerHTML = `<div class="idv-hint">Type the full name above (as on the IDs), then the check starts.</div>`;
     return;
   }
+  if (!dobOf(box)) {
+    out.innerHTML = `<div class="idv-hint">Enter the date of birth, then the check starts.</div>`;
+    box.querySelector<HTMLInputElement>(".idv-dob")?.focus();
+    return;
+  }
   box.classList.remove("ok", "bad", "wait"); box.classList.add("busy");
   box.querySelector<HTMLElement>(".idv-tag")!.textContent = "Checking…";
-  out.innerHTML = `<div class="idv-scan"><span class="idv-spin"></span><div><b>Scanning and reading both documents…</b>
-    <ol><li>Reading the names and ID numbers</li><li>Checking the photos are clear and valid</li><li>Matching the names</li></ol></div></div>`;
+  out.innerHTML = `<div class="idv-scan"><span class="idv-spin"></span><div><b>Scanning and reading ${replace ? "the new document" : "both documents"}…</b>
+    <ol><li>Reading the names, date of birth and ID numbers</li><li>Checking the documents are clear and valid</li><li>Matching them with the details entered</li></ol></div></div>`;
   try {
-    const [gov, uni] = await Promise.all([prepare(f.gov), prepare(f.uni)]);
-    const r = await api("/api/idcheck", { body: { name: nm, role: box.dataset.role, gov, uni,
-      college: document.querySelector<HTMLInputElement>("#sCollege")?.value.trim() || "" } });
+    const body: any = { name: nm, dob: dobOf(box), role: box.dataset.role,
+      college: document.querySelector<HTMLInputElement>("#sCollege")?.value.trim() || "" };
+    if (replace) { body.prev = box.dataset.prev; body[replace] = await prepare(f[replace]!); } else {
+      [body.gov, body.uni] = await Promise.all([prepare(f.gov!), prepare(f.uni!)]);
+    }
+    const r = await api("/api/idcheck", { body });
     if (!box.isConnected) return;
-    box.dataset.token = r.token; box.dataset.name = nm;
-    if (r.status !== "rejected") box.querySelector(".idv-files")?.setAttribute("hidden", "");
+    box.dataset.token = r.token; box.dataset.name = nm; box.dataset.prev = ""; box.dataset.replace = "";
+    box.querySelector(".idv-files")?.setAttribute("hidden", "");
     paint(box, r);
   } catch (err: any) {
     box.classList.remove("busy");
@@ -136,7 +176,9 @@ async function restore(box: HTMLElement) {
     const r = await api(`/api/idcheck/${encodeURIComponent(t)}`);
     if (!box.isConnected || box.dataset.token !== t) return;
     box.dataset.name = r.name;
-    if (r.status !== "rejected") box.querySelector(".idv-files")?.setAttribute("hidden", "");
+    const dob = box.querySelector<HTMLInputElement>(".idv-dob");
+    if (dob && r.dob) dob.value = r.dob;
+    box.querySelector(".idv-files")?.setAttribute("hidden", "");
     paint(box, r);
   } catch { box.dataset.token = ""; }
 }
@@ -161,14 +203,45 @@ export function initIdChecks(scope: Scope, root: HTMLElement) {
     lab.classList.toggle("has", Boolean(f));
     lab.querySelector<HTMLElement>(".idv-fname")!.textContent = f ? f.name : "Choose photo or PDF";
     box.dataset.token = ""; box.dataset.status = "";
-    if (cur.gov && cur.uni) verify(box);
+    if (box.dataset.replace ? cur[box.dataset.replace as "gov" | "uni"] : cur.gov && cur.uni) verify(box);
     else box.querySelector<HTMLElement>(".idv-out")!.innerHTML = `<div class="idv-hint">Now choose the ${cur.gov ? "University" : "Government"} ID.</div>`;
   });
   scope.on(root, "click", (e: Event) => {
+    const rp = (e.target as HTMLElement).closest<HTMLElement>("[data-idv-replace]");
+    if (rp) { replaceDoc(rp.closest<HTMLElement>(".idv")!, rp.dataset.idvReplace as "gov" | "uni"); return; }
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-idv-redo]"); if (!b) return;
     const box = b.closest<HTMLElement>(".idv")!;
     reset(box);
     box.querySelector<HTMLInputElement>('input[data-doc="gov"]')?.click();
+  });
+  // a date of birth entered after the files were chosen starts the check; a changed one needs a new check
+  scope.on(root, "change", (e: Event) => {
+    const inp = e.target as HTMLInputElement;
+    if (!inp.classList.contains("idv-dob")) return;
+    const box = inp.closest<HTMLElement>(".idv")!;
+    const f = files.get(box) || {};
+    if (box.dataset.replace ? f[box.dataset.replace as "gov" | "uni"] : f.gov && f.uni) verify(box);
+    else if (box.dataset.token) { // a new date needs a new check
+      reset(box);
+      box.querySelector<HTMLElement>(".idv-out")!.innerHTML = `<div class="idv-hint">The date of birth changed. Upload both IDs again.</div>`;
+    }
+  });
+  // CLs and ACLs may not take part: warn as soon as their email or phone is typed for a participant
+  scope.on(root, "change", async (e: Event) => {
+    const inp = e.target as HTMLInputElement;
+    if (!inp.matches('input[name="email"], input[name="phone"], input[name="m_phone"], input[name="m_email"]')) return;
+    const wrap = inp.closest<HTMLElement>(".person, .member"); if (!wrap) return;
+    const role = wrap.querySelector<HTMLElement>(".idv")?.dataset.role || "";
+    if (role === "CL" || role === "ACL") return;
+    const v = inp.value.trim(); if (!v) return;
+    try {
+      const r = await api("/api/eligibility", { body: inp.name.endsWith("email") ? { email: v } : { phone: v } });
+      wrap.querySelector(".idv-clacl")?.remove();
+      if (!r.eligible) {
+        inp.insertAdjacentHTML("afterend", `<div class="errbox idv-clacl" style="margin:6px 0 0">${esc(r.message)}</div>`);
+        toast(r.message, "err", 5000);
+      }
+    } catch { /* the server checks again on submit */ }
   });
   // a name typed after the files were chosen starts the check; a changed name needs a new check
   scope.on(root, "change", (e: Event) => {

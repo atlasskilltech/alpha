@@ -83,6 +83,10 @@ export function AdminPage() {
               <input id="rq" placeholder="Search name, ref, email, phone, college…" />
               <select id="rEvent"></select>
               <select id="rCollege"></select>
+              <select id="rSource" defaultValue="" aria-label="Source">
+                <option value="">College + PRNC</option><option value="contingent">College contingents only</option>
+                <option value="prnc">PRNC only</option><option value="flag">⚠ CL / ACL flagged</option>
+              </select>
               <button type="button" className="btn btn-ghost btn-sm" data-export="regs" data-kind="csv">⬇ CSV</button>
               <button type="button" className="btn btn-ghost btn-sm" data-export="regs" data-kind="xlsx">⬇ Excel</button>
             </div>
@@ -295,22 +299,24 @@ export function AdminPage() {
           <section className="tab hidden" id="tab-prnc" style={{ padding: 0 }}>
             <div className="card panel" style={{ marginBottom: 18 }}>
               <h3 style={h3}>PRNC · Participant Registration Non-Contingent</h3>
-              <p className="muted" style={mutedP}>One PRNC per college. They register at <b>/prnc</b>, get their PRNC Code on screen and by email (SendGrid, from tech@), and log in with email + code. Only the Super Admin can change a PRNC&apos;s details. <span id="prMailState"></span></p>
+              <p className="muted" style={mutedP}>PRNC is an independent system of individual registrations: any number of students of a college register on their own at <b>/prnc</b>, and each member gets their own PRNC Code (on screen and by email from tech@). A PRNC enters events themselves, or as captain of a team whose players each get their own record and code. PRNC entries are kept apart from the colleges: CLs and ACLs do not see them, and they do not count towards &ldquo;one entry per college&rdquo;. Only the Super Admin can change a member&apos;s details. <span id="prMailState"></span></p>
               <div id="prStats" className="stats adm-stats4" style={{ margin: 0 }}></div>
             </div>
             <div className="toolbar">
-              <input id="prQ" placeholder="Search college, name, email, code…" />
-              <button className="btn btn-ghost btn-sm" id="prExport">Export CSV</button>
+              <input id="prQ" placeholder="Search name, college, email, phone, PRNC code…" />
+              <button className="btn btn-ghost btn-sm" id="prExport">⬇ Members CSV</button>
+              <button className="btn btn-ghost btn-sm" id="prExportEntries">⬇ PRNC entries CSV</button>
+              <button className="btn btn-ghost btn-sm" id="prSendUnsent">Email codes not sent yet</button>
             </div>
             <div className="card tbl-wrap" style={{ padding: 0 }}><table className="data" style={{ minWidth: 1100 }}><thead><tr>
-              <th>College</th><th>PRNC</th><th>PRNC Code</th><th>Events</th><th>Participants</th><th>In review</th><th>Last submit</th><th>Access</th><th></th></tr></thead>
+              <th>Member</th><th>PRNC Code</th><th>College</th><th>Events</th><th>Entries</th><th>In review</th><th>Registered</th><th>Access</th><th></th></tr></thead>
               <tbody id="prRows"></tbody></table></div>
           </section>
 
           <section className="tab hidden" id="tab-verify" style={{ padding: 0 }}>
             <div className="card panel" style={{ marginBottom: 18 }}>
               <h3 style={h3}>ID verification</h3>
-              <p className="muted" style={mutedP}>Every participant (CL, ACL, PRNC and each player) uploads a Government ID and a University ID. The AI reads both, checks the photos are clear and valid and that the names match: Approved lets them continue, Rejected asks them to re-upload. Pending means the automatic check was not available (AI_API_KEY not set in the server&apos;s .env, or the AI was down) and the fest office must check by hand. You can approve or reject any check here.</p>
+              <p className="muted" style={mutedP}>Every participant (CL, ACL, PRNC and each player) enters their date of birth and uploads a Government ID and a University ID. Each document gets its own status: <b>Verified</b>, <b>Pending</b> (waiting for you), <b>Rejected</b>, <b>Verification Error</b> (the automatic check could not run) or <b>Not Uploaded</b>; the whole check is Verified only when both are. The AI reads the name, date of birth and ID numbers (stored masked), rejects documents that are not a college ID card (ABC / APAAR, marksheets, fee receipts), and checks the institution and the names. A Government ID is never verified automatically: when every check passes it waits here for you (&ldquo;AI passed&rdquo;), and signs of editing send it here too. Re-run a check after an error, approve or reject one document or both (approving what the AI rejected is an override and needs a reason), and every action is logged.</p>
               <div className="ai-key" id="vfAi">
                 <div className="ai-key-head"><b>AI check (OpenAI)</b> <span id="aiState" className="muted">Loading…</span>
                   <button className="btn btn-ghost btn-sm super-only" id="aiTest" type="button" style={{ marginLeft: "auto" }}>Test key</button></div>
@@ -319,12 +325,14 @@ export function AdminPage() {
               </div>
               <div id="vfStats" className="stats adm-stats4" style={{ margin: 0 }}></div>
               <Exp k="verify" label="Everyone with their ID status and PRNC Code" />
+              <button type="button" className="btn btn-primary btn-sm" id="vfBulk" style={{ marginTop: 12 }} disabled>Approve all AI-passed</button>
             </div>
             <div className="toolbar">
               <input id="vfQ" placeholder="Search name, college, event, ref, PRNC code…" />
               <select id="vfStatus">
-                <option value="">All</option><option value="approved">Approved</option><option value="rejected">Rejected</option>
-                <option value="pending">Pending</option><option value="missing">Not uploaded</option><option value="unused">Uploads not used yet</option>
+                <option value="">All</option><option value="approved">Verified</option><option value="rejected">Rejected</option>
+                <option value="pending">Pending</option><option value="aipassed">Pending · AI passed</option><option value="error">Verification Error</option>
+                <option value="missing">Not uploaded</option><option value="unused">Uploads not used yet</option>
               </select>
               <select id="vfRole">
                 <option value="">Everyone</option><option value="CL">CL</option><option value="ACL">ACL</option><option value="PRNC">PRNC</option>

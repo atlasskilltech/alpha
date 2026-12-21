@@ -43,7 +43,7 @@ npm run build && npm start
 | My Events (`/my-tickets` redirects here) | `/my-events` | `my-tickets.html` |
 | Live leaderboard | `/leaderboard` | `leaderboard.html` + `leaderboard.js` |
 | Sponsorship enquiries (form + contact person; enquiries in `/admin` → Sponsors) | `/sponsors` | new |
-| PRNC registration (register college → PRNC Code, add participants, review, final submit; `/admin` → PRNC) | `/prnc` | new |
+| PRNC registration (individual sign-up → own PRNC Code, enter events alone or as team captain, review, final submit; `/admin` → PRNC) | `/prnc` | new |
 | Organiser portal | `/admin` | `admin.html` + `admin.js` |
 
 Every page also runs `common.js` (`src/legacy/common.ts`) and `motion.js` (`src/legacy/Motion.tsx`).
@@ -80,10 +80,17 @@ public/static/        fonts, hero video, poster, gallery photos (same paths as t
 - **Email** confirmations (QR passes, PRNC Code, PRNC summary) are sent with SendGrid (`SENDGRID_API_KEY`, from
   tech@atlasuniversity.edu.in), or SMTP (`SMTP_*`) when no SendGrid key is set; otherwise they are logged in
   `/admin` → Messages as "not configured". Nothing is sent on WhatsApp.
-- **PRNC** (Participant Registration Non-Contingent): one per college. Registers at `/prnc`, gets the PRNC Code only
-  after registering (shown on screen and emailed), logs in with email + code, adds entries to a review list
-  (`alpha_prnc_drafts`), and the final submit saves them as registrations under the college. Entries can be
-  changed or removed until the event's registration closes; a new participant gets a new QR pass.
+- **PRNC** (Participant Registration Non-Contingent): an independent system of individual registrations. Any
+  number of students of a college register at `/prnc`; each gets their own 4-digit PRNC Code (shown on screen and
+  emailed; older 3-digit codes still work) and logs in with email + code. A PRNC enters events themselves, or as
+  captain of a team whose players each get their own PRNC record and code. Entries are kept apart from the colleges
+  (`alpha_registrations.source='prnc'`, `prnc_id`, `college_id` NULL): CL / ACL never see them and they do not count
+  towards "one entry per college". The one-time `prnc_split_v1` migration moved the entries old college PRNCs had
+  submitted into their participants' own PRNC records (codes are not emailed by it: `/admin` → PRNC → "Email codes
+  not sent yet").
+- **CL / ACL** may not take part in any event (CL Meet excepted): an entry whose participant, captain or player has
+  the email, phone or verified ID of a college's CL or ACL is refused with "CLs and ACLs are not eligible to
+  participate in ALPHA events."; older entries are flagged in `/admin` → Registrations.
 - **Music** uploaded in `/admin` → Music goes to `s3://atlas-web-cdn/alpha/music/` when the AWS keys are set,
   otherwise to `data/music/` on the server.
 - **Errors:** if the database can't be reached, the API answers `503` with a short message, and the details

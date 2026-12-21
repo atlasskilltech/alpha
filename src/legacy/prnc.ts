@@ -1,8 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
- * PRNC portal (/prnc): register as PRNC (the PRNC Code is shown only after registering), log in with email + code,
- * add participants event by event (kept in a review list on the server), review, final submit, and see or change
- * what was submitted until registration closes. Server side: the PRNC section of src/server/routes.ts.
+ * PRNC portal (/prnc): every student registers as an individual PRNC (their own PRNC Code is shown only after
+ * registering), logs in with email + code, enters events themselves (alone, or as captain of a team whose players each
+ * get their own PRNC Code), reviews, final submits, and sees or changes their entries until registration closes.
+ * Server side: the PRNC section of src/server/routes.ts.
  */
 import { api, cardRulesButton, cardTagsHtml, esc, kindLabel, Scope, showCardRules, statusPill, toast } from "./common";
 import { eventCards } from "@/lib/eventFamilies";
@@ -139,7 +140,7 @@ export function initPrnc(scope: Scope) {
         <div class="ev-meta">${one ? `<span class="pill">${esc(kindLabel(one))}</span>` : `<span class="pill">${c.cats.length} categories</span>`}
           ${d ? `<span class="pill open">${d} registered</span>` : ""}${r ? `<span class="pill pr-pill-review">${r} in review</span>` : ""}</div>
         ${cardTagsHtml(c)}
-        <div style="display:flex;gap:8px;flex-wrap:wrap">${cardRulesButton(c)}<button class="btn ${c.reg_open ? "btn-primary" : "btn-ghost"}" data-add="${esc(c.key)}" ${c.reg_open ? "" : "disabled"}>${c.reg_open ? (team ? "+ Add a team" : "+ Add a participant") : esc(c.status_label || "Coming Soon")}</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${cardRulesButton(c)}<button class="btn ${c.reg_open ? "btn-primary" : "btn-ghost"}" data-add="${esc(c.key)}" ${c.reg_open ? "" : "disabled"}>${c.reg_open ? (team ? "+ Enter with my team" : "+ Enter this event") : esc(c.status_label || "Coming Soon")}</button></div>
       </article>`;
     }).join("") || `<p class="muted">No events here yet.</p>`;
   }
@@ -165,30 +166,28 @@ export function initPrnc(scope: Scope) {
       <label><input type="radio" name="${name}" value="M" ${value === "M" ? "checked" : ""} required> Male</label>
       <label><input type="radio" name="${name}" value="F" ${value === "F" ? "checked" : ""}> Female</label></div></div>`;
   }
+  /** The participant / captain is always the logged-in PRNC member: their details are fixed (and their ID already verified). */
   function personFields(label: string, p: any = {}, gender = false) {
     return `<fieldset class="person" data-prefix="participant">
       <div class="section-title" style="margin-top:0">${label}</div>
-      <div class="grid2">
-        <div class="field"><label>Full name *</label><input name="name" maxlength="120" value="${esc(p.name || "")}" required></div>
-        <div class="field"><label>Phone *</label><input name="phone" inputmode="tel" maxlength="20" value="${esc(p.phone || "")}" required></div>
-      </div>
-      <div class="field"><label>Email *</label><input name="email" type="email" maxlength="160" value="${esc(p.email || "")}" required></div>
+      <div class="pr-self"><b>${esc(ME.name)}</b><span>${esc(ME.email)} · ${esc(ME.phone)} · PRNC ${esc(ME.code)}</span></div>
       <div class="field"><label>Department &amp; year</label><input name="dept_year" maxlength="60" placeholder="e.g. BBA · 2nd year" value="${esc(p.dept_year || "")}"></div>
       ${gender ? genderPick("p_gender", p.gender || "") : ""}
-      ${idBox(label.startsWith("Captain") ? "Captain" : "Participant", p.id_check || "")}
     </fieldset>`;
   }
   function openModal(ed: Edit) {
     closeModal();
     const ev = ed.ev, data = ed.data || {};
     const team = ev.kind === "team", askG = asksGender(ev), g = effectiveGender(ev);
-    let members: { name: string; phone: string; gender: string; id_check: string }[] = team
-      ? (data.members?.length ? data.members.map((m: any) => ({ name: m.name || "", phone: m.phone || "", gender: m.gender || "", id_check: m.id_check || "" }))
-        : Array.from({ length: Math.max(0, ev.team_min - 1) }, () => ({ name: "", phone: "", gender: "", id_check: "" })))
+    const blank = () => ({ name: "", phone: "", email: "", gender: "", id_check: "" });
+    let members: { name: string; phone: string; email: string; gender: string; id_check: string }[] = team
+      ? (data.members?.length ? data.members.map((m: any) => ({ name: m.name || "", phone: m.phone || "", email: m.email || "", gender: m.gender || "", id_check: m.id_check || "" }))
+        : Array.from({ length: Math.max(0, ev.team_min - 1) }, blank))
       : [];
     const gNote = [g === "male" ? "This event is for boys only." : g === "female" ? "This event is for girls only."
       : askG ? (ev.team_min === 2 && ev.team_max === 2 ? "Mixed event: 1 male + 1 female." : "Mixed event: at least 1 male and 1 female player.") : "",
-    ev.one_per_college ? `Only one ${team ? "team" : "entry"} per college.` : ""].filter(Boolean).join(" ");
+    team ? "You are the captain. Each player needs their own email: they get their own PRNC Code." : "",
+    "CLs and ACLs are not eligible to participate in ALPHA events."].filter(Boolean).join(" ");
     const title = ed.mode === "new" ? "Add to review list" : ed.mode === "draft" ? "Change entry" : "Change registration";
     const btnText = ed.mode === "new" ? "Add to review list" : "Save changes";
     const card = eventCards(EVENTS).find((c) => c.cats.some((x) => x.ev.id === ev.id));
@@ -203,11 +202,10 @@ export function initPrnc(scope: Scope) {
       <h2 class="pr-modal-h">${esc(ev.name)}</h2>
       <p class="muted" style="margin-bottom:18px">${ev.description && ev.slug !== "cl-meet" ? `${esc(ev.description)} · ` : ""}${esc(kindLabel(ev))} · ${esc(ME.college)}</p>
       ${gNote ? `<div class="pr-note">${esc(gNote)}</div>` : ""}
-      ${ed.mode === "reg" ? `<div class="pr-note">If you change the participant${team ? " (captain)" : ""}, the new person gets a new QR entry pass by email and the old pass stops working.</div>` : ""}
       ${catSelect}
       <form id="entryForm" novalidate>
         ${team ? `<div class="field"><label>Team name *</label><input name="team_name" maxlength="80" value="${esc(data.team_name || "")}" required></div>` : ""}
-        ${personFields(team ? "Captain details" : "Participant details", data.participant, askG)}
+        ${personFields(team ? "Captain (you)" : "Participant (you)", data.participant, askG)}
         ${team ? `<div class="section-title">Players</div><div id="members"></div>
           <button type="button" class="btn btn-ghost btn-sm" id="addMember">+ Add player</button>
           <p class="muted" style="font-size:.85rem;margin:12px 0 18px" id="sizeHint"></p>` : ""}
@@ -229,13 +227,14 @@ export function initPrnc(scope: Scope) {
     });
     const readMembers = () => [...m.querySelectorAll<HTMLElement>(".member")].map((row) => ({
       name: row.querySelector<HTMLInputElement>('[name="m_name"]')!.value, phone: row.querySelector<HTMLInputElement>('[name="m_phone"]')!.value,
-      gender: row.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value || "", id_check: idToken(row) }));
+      email: row.querySelector<HTMLInputElement>('[name="m_email"]')!.value, gender: row.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value || "", id_check: idToken(row) }));
     const draw = () => {
       if (!team) return;
       m.querySelector("#members")!.innerHTML = members.map((p, i) => `<div class="member"><div class="member-head"><span>Player ${i + 2}</span>
         <button type="button" class="btn btn-ghost btn-sm" data-remove="${i}" ${members.length + 1 <= ev.team_min ? "disabled" : ""}>Remove</button></div>
         <div class="grid2"><div class="field" style="margin:0"><label>Name *</label><input name="m_name" maxlength="120" value="${esc(p.name)}" required></div>
-        <div class="field" style="margin:0"><label>Phone</label><input name="m_phone" inputmode="tel" maxlength="20" value="${esc(p.phone)}"></div></div>
+        <div class="field" style="margin:0"><label>Phone *</label><input name="m_phone" inputmode="tel" maxlength="20" value="${esc(p.phone)}" required></div></div>
+        <div class="field" style="margin:10px 0 0"><label>Email * <small class="muted">their PRNC Code is sent here</small></label><input name="m_email" type="email" maxlength="160" value="${esc(p.email)}" required></div>
         ${askG ? genderPick(`m_gender_${i}`, p.gender) : ""}${idBox("Player", p.id_check)}</div>`).join("");
       m.querySelector("#sizeHint")!.textContent = `Players: ${members.length + 1} of ${ev.team_min}–${ev.team_max} (captain included)`;
       m.querySelector<HTMLButtonElement>("#addMember")!.disabled = members.length + 1 >= ev.team_max;
@@ -244,7 +243,7 @@ export function initPrnc(scope: Scope) {
     m.addEventListener("click", (e) => {
       const t = e.target as HTMLElement;
       if (t === m || t.closest("[data-close]")) { closeModal(); return; }
-      if (t.id === "addMember" && members.length + 1 < ev.team_max) { members = readMembers(); members.push({ name: "", phone: "", gender: "", id_check: "" }); draw(); }
+      if (t.id === "addMember" && members.length + 1 < ev.team_max) { members = readMembers(); members.push(blank()); draw(); }
       const rm = t.closest<HTMLElement>("[data-remove]");
       if (rm && members.length + 1 > ev.team_min) { members = readMembers(); members.splice(Number(rm.dataset.remove), 1); draw(); }
     });
@@ -260,13 +259,13 @@ export function initPrnc(scope: Scope) {
     if (!idsReady(form)) return;
     const fs = form.querySelector('[data-prefix="participant"]')!;
     const g = (n: string) => (fs.querySelector<HTMLInputElement>(`[name="${n}"]`)?.value || "").trim();
-    const payload: any = { event: ed.ev.slug, participant: { name: g("name"), phone: g("phone"), email: g("email"), dept_year: g("dept_year"),
-      gender: fs.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value || "", id_check: idToken(fs) } };
+    const payload: any = { event: ed.ev.slug, participant: { dept_year: g("dept_year"),
+      gender: fs.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value || "" } };
     if (ed.ev.kind === "team") {
       payload.team_name = form.querySelector<HTMLInputElement>('[name="team_name"]')!.value.trim();
       payload.members = [...form.querySelectorAll<HTMLElement>(".member")].map((row) => ({
         name: row.querySelector<HTMLInputElement>('[name="m_name"]')!.value.trim(), phone: row.querySelector<HTMLInputElement>('[name="m_phone"]')!.value.trim(),
-        gender: row.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value || "", id_check: idToken(row) }));
+        email: row.querySelector<HTMLInputElement>('[name="m_email"]')!.value.trim(), gender: row.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value || "", id_check: idToken(row) }));
     }
     const btn = form.querySelector<HTMLButtonElement>("#entryBtn")!, label = btn.textContent;
     btn.disabled = true; btn.textContent = "Saving…";
@@ -293,7 +292,7 @@ export function initPrnc(scope: Scope) {
   // ---------- 2. review & submit
   const who = (x: any) => x.kind === "team"
     ? `<b>${esc(x.team_name)}</b><div class="pr-people">Captain: ${esc(x.participant?.name || x.name)} · ${esc(x.participant?.email || x.email)} · ${esc(x.participant?.phone || x.phone)}</div>
-       ${(x.members || []).length ? `<div class="pr-people">Players: ${x.members.map((m: any) => esc(m.name) + (m.phone ? ` (${esc(m.phone)})` : "")).join(", ")}</div>` : ""}`
+       ${(x.members || []).length ? `<div class="pr-people">Players: ${x.members.map((m: any) => esc(m.name) + (m.email ? ` (${esc(m.email)})` : m.phone ? ` (${esc(m.phone)})` : "")).join(", ")}</div>` : ""}`
     : `<b>${esc(x.participant?.name || x.name)}</b><div class="pr-people">${esc(x.participant?.email || x.email)} · ${esc(x.participant?.phone || x.phone)}${(x.participant?.dept_year || x.dept_year) ? " · " + esc(x.participant?.dept_year || x.dept_year) : ""}</div>`;
 
   async function loadDrafts() {
@@ -306,7 +305,7 @@ export function initPrnc(scope: Scope) {
     $("#apDrafts").textContent = String(DRAFTS.length);
     $("#prDrafts").innerHTML = DRAFTS.map((d) => `<div class="card pr-entry ${problems[d.id] ? "pr-bad" : ""}" data-id="${d.id}">
       <div class="pr-entry-main">
-        <div class="pr-entry-ev"><span class="pill">${esc(groupOf({ group_name: d.group }))}</span> ${esc(d.event)} <span class="muted" style="font-size:.8rem">· ${plural(d.people, "participant")}</span></div>
+        <div class="pr-entry-ev"><span class="pill">${esc(groupOf({ group_name: d.group }))}</span> ${esc(d.event)} <span class="muted" style="font-size:.8rem">· ${plural(d.people, "player")}</span></div>
         ${who(d)}
         ${problems[d.id] ? `<div class="errbox" style="margin:10px 0 0">${esc(problems[d.id])}</div>` : ""}
       </div>
@@ -316,7 +315,7 @@ export function initPrnc(scope: Scope) {
       </div></div>`).join("")
       || `<div class="card panel pr-empty"><p class="muted">Your review list is empty.</p><button class="btn btn-primary btn-sm" data-go="events">Choose events</button></div>`;
     const people = DRAFTS.reduce((n, d) => n + d.people, 0), events = new Set(DRAFTS.map((d) => d.event_id)).size;
-    $("#prSum").innerHTML = `<div><b>${events}</b><span>Events</span></div><div><b>${DRAFTS.length}</b><span>Entries</span></div><div><b>${people}</b><span>Participants</span></div>`;
+    $("#prSum").innerHTML = `<div><b>${events}</b><span>Events</span></div><div><b>${DRAFTS.length}</b><span>Entries</span></div><div><b>${people}</b><span>Players</span></div>`;
     $("#prSubmitBox").hidden = !DRAFTS.length;
   }
   scope.on($("#prDrafts"), "click", async (e: Event) => {
@@ -372,20 +371,20 @@ export function initPrnc(scope: Scope) {
     $("#prRegs").innerHTML = `<div class="pr-totals">
         <div class="card stat"><b>${events}</b><span>Events</span></div>
         <div class="card stat"><b>${REGS.length}</b><span>Entries</span></div>
-        <div class="card stat"><b>${people}</b><span>Total participants</span></div></div>`
+        <div class="card stat"><b>${people}</b><span>Total players</span></div></div>`
       + ([...byEvent.entries()].map(([ev, list]) => `<div class="card panel pr-evblock">
-        <div class="pr-evblock-h"><h3 class="pr-h3">${esc(ev)}</h3><span class="pill">${plural(list.length, "entry", "entries")} · ${plural(list.reduce((n, r) => n + r.people, 0), "participant")}</span></div>
+        <div class="pr-evblock-h"><h3 class="pr-h3">${esc(ev)}</h3><span class="pill">${plural(list.length, "entry", "entries")} · ${plural(list.reduce((n, r) => n + r.people, 0), "player")}</span></div>
         ${list.map((r) => `<div class="pr-reg">
           <div class="pr-entry-main">${who(r)}
             <div class="pr-people"><span class="ref" style="font-size:.74rem">${esc(r.ref)}</span>
-              ${r.checked_in_at ? '<span class="pill open">Checked in</span>' : ""} ${r.notify ? `<span class="muted" style="font-size:.76rem">${esc(r.notify)}</span>` : ""}
+              ${r.checked_in_at ? '<span class="pill open">Checked in</span>' : ""} ${r.mine ? "" : '<span class="pill">You play in this team</span>'} ${r.notify ? `<span class="muted" style="font-size:.76rem">${esc(r.notify)}</span>` : ""}
               ${r.registered_by && !r.registered_by.startsWith("PRNC") ? `<span class="muted" style="font-size:.76rem">· by ${esc(r.registered_by)}</span>` : ""}</div>
           </div>
           <div class="pr-entry-act">
             <a class="btn btn-ghost btn-sm" href="/ticket/${encodeURIComponent(r.token)}" target="_blank" rel="noopener">QR pass</a>
             ${r.can_change ? `<button class="btn btn-ghost btn-sm" data-redit="${r.id}">Change</button><button class="btn btn-danger btn-sm" data-rdel="${r.id}" data-ref="${esc(r.ref)}">Remove</button>` : ""}
           </div></div>`).join("")}
-      </div>`).join("") || `<div class="card panel pr-empty"><p class="muted">${REGS.length ? "Nothing matches your search." : "Nothing submitted yet. Add participants, review them and press Final submit."}</p></div>`);
+      </div>`).join("") || `<div class="card panel pr-empty"><p class="muted">${REGS.length ? "Nothing matches your search." : "Nothing submitted yet. Choose your events, review them and press Final submit."}</p></div>`);
   }
   scope.on($("#listQ"), "input", paintRegs);
   scope.on($("#prRegs"), "click", async (e: Event) => {
