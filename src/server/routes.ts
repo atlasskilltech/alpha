@@ -138,53 +138,64 @@ async function needIdCheck(token: unknown, name: string, label: string) {
 const eventBySlug = (slug: string) => one("SELECT * FROM alpha_events WHERE slug=?", [slug]);
 
 // ------------------------------------------------------------------ CL / ACL may not take part in events
-// The officially assigned CL and ACL of every college (alpha_colleges) are recognised by their email, their phone
-// and their verified identity (the hashed Government ID / student ID numbers of their ID check). They are blocked
-// from every event entry, as participant, captain or player, whoever submits it; the check reads the college records
-// on every registration, so a changed CL / ACL takes effect at once. A same name at the same college only flags the
-// entry for the admin (two people can share a name). CL Meet (the CL + ACL pair event) is not affected.
+// Only the people who ARE the registered CL or ACL of a college (alpha_colleges) are refused, as participant,
+// captain or player, in every registration flow (CL / ACL portal, PRNC, admin entry); CL Meet is theirs and is not
+// affected. A person is that CL / ACL when:
+//   - the email is the CL's / ACL's email (their account), or
+//   - the phone is the CL's / ACL's phone AND the name is theirs too (a phone alone can be a shared family number), or
+//   - the complete Government ID number matches the CL's / ACL's verified ID (masked numbers are never compared).
+// Belonging to the same college, being a PRNC, or a student ID printed on a college card never counts. A same name
+// at the same college is only shown to the admin as something to check. The college records are read on every
+// registration, so a changed CL / ACL takes effect at once.
 export const CLACL_MSG = "CLs and ACLs are not eligible to participate in ALPHA events.";
-interface ClAclIndex { email: Map<string, string>; phone: Map<string, string>; hash: Map<string, string>; name: Map<string, string> }
+interface ClAcl { label: string; name: string }
+interface ClAclIndex { email: Map<string, ClAcl>; phone: Map<string, ClAcl[]>; hash: Map<string, ClAcl>; name: Map<string, ClAcl> }
 async function clAclIndex(): Promise<ClAclIndex> {
   const idx: ClAclIndex = { email: new Map(), phone: new Map(), hash: new Map(), name: new Map() };
-  const tokens = new Map<string, string>();
+  const tokens = new Map<string, ClAcl>();
   for (const col of await q("SELECT name, cl_name, cl_email, cl_phone, cl_id_check, acl_name, acl_email, acl_phone, acl_id_check FROM alpha_colleges")) {
     for (const r of ["cl", "acl"]) {
-      if (!col[`${r}_email`] && !col[`${r}_phone`]) continue; // nobody assigned
-      const label = `${r.toUpperCase()} of ${col.name}`;
-      if (col[`${r}_email`]) idx.email.set(String(col[`${r}_email`]).toLowerCase(), label);
+      const email = String(col[`${r}_email`] || "").trim().toLowerCase();
+      if (!email) continue; // no CL / ACL registered for this role
+      const who: ClAcl = { label: `${r.toUpperCase()} of ${col.name}`, name: String(col[`${r}_name`] || "") };
+      idx.email.set(email, who);
       const ph = phone10(col[`${r}_phone`]);
-      if (ph) idx.phone.set(ph, label);
-      if (col[`${r}_name`]) idx.name.set(`${normName(col[`${r}_name`])}|${normName(col.name)}`, label);
-      if (col[`${r}_id_check`]) tokens.set(col[`${r}_id_check`], label);
+      if (ph) idx.phone.set(ph, [...(idx.phone.get(ph) || []), who]);
+      if (who.name) idx.name.set(`${normName(who.name)}|${normName(col.name)}`, who);
+      if (col[`${r}_id_check`]) tokens.set(col[`${r}_id_check`], who);
     }
   }
   if (tokens.size) {
     const list = [...tokens.keys()];
-    for (const ck of await q(`SELECT token, gov_hash, uni_hash FROM alpha_id_checks WHERE token IN (${list.map(() => "?").join(",")})`, list)) {
-      for (const h of [ck.gov_hash, ck.uni_hash]) if (h) idx.hash.set(h, tokens.get(ck.token)!);
+    for (const ck of await q(`SELECT token, gov_hash FROM alpha_id_checks WHERE token IN (${list.map(() => "?").join(",")})`, list)) {
+      if (ck.gov_hash) idx.hash.set(ck.gov_hash, tokens.get(ck.token)!);
     }
   }
   return idx;
 }
 type Who4Check = { name?: string; email?: string; phone?: string; id_check?: string; college?: string };
+/** The Government ID hash of each person's ID check (only complete numbers are hashed). */
 async function hashesOf(people: Who4Check[]) {
   const toks = [...new Set(people.map((x) => x.id_check).filter(Boolean))] as string[];
-  const out = new Map<string, string[]>();
+  const out = new Map<string, string>();
   if (!toks.length) return out;
-  for (const r of await q(`SELECT token, gov_hash, uni_hash FROM alpha_id_checks WHERE token IN (${toks.map(() => "?").join(",")})`, toks)) {
-    out.set(r.token, [r.gov_hash, r.uni_hash].filter(Boolean));
+  for (const r of await q(`SELECT token, gov_hash FROM alpha_id_checks WHERE token IN (${toks.map(() => "?").join(",")})`, toks)) {
+    if (r.gov_hash) out.set(r.token, r.gov_hash);
   }
   return out;
 }
-/** block: this person is a CL / ACL (email, phone or ID number). flag: only the name and college match one. */
-function clAclMatch(idx: ClAclIndex, x: Who4Check, hashes: Map<string, string[]>): { block?: string; flag?: string } {
-  const em = String(x.email || "").toLowerCase(), ph = phone10(x.phone);
-  if (em && idx.email.has(em)) return { block: `email matches the ${idx.email.get(em)}` };
-  if (ph && idx.phone.has(ph)) return { block: `phone matches the ${idx.phone.get(ph)}` };
-  for (const h of hashes.get(x.id_check || "") || []) if (idx.hash.has(h)) return { block: `verified ID matches the ${idx.hash.get(h)}` };
-  const nk = `${normName(x.name)}|${normName(x.college)}`;
-  if (x.name && x.college && idx.name.has(nk)) return { flag: `same name and college as the ${idx.name.get(nk)}` };
+/** block: this person is a registered CL / ACL. flag: only the name and the college match one (for the admin). */
+function clAclMatch(idx: ClAclIndex, x: Who4Check, hashes: Map<string, string>): { block?: string; flag?: string } {
+  const em = String(x.email || "").trim().toLowerCase(), ph = phone10(x.phone);
+  const e = em ? idx.email.get(em) : undefined;
+  if (e) return { block: `email is the ${e.label}'s` };
+  const p = ph ? (idx.phone.get(ph) || []).find((w) => x.name && sameName(x.name, w.name)) : undefined;
+  if (p) return { block: `name and phone are the ${p.label}'s` };
+  const h = hashes.get(x.id_check || "");
+  const hw = h ? idx.hash.get(h) : undefined;
+  if (hw) return { block: `Government ID is the ${hw.label}'s` };
+  const n = x.name && x.college ? idx.name.get(`${normName(x.name)}|${normName(x.college)}`) : undefined;
+  if (n) return { flag: `same name and college as the ${n.label}` };
   return {};
 }
 /** Throws when anyone in the list is a CL / ACL. */
@@ -1079,7 +1090,7 @@ on("POST", "/api/eligibility", async (c) => {
   hit(key);
   const d = await c.body();
   const idx = await clAclIndex();
-  const m = clAclMatch(idx, { email: clean(d.email, 160).toLowerCase(), phone: clean(d.phone, 20), id_check: clean(d.id_check, 40) },
+  const m = clAclMatch(idx, { name: clean(d.name, 120), email: clean(d.email, 160).toLowerCase(), phone: clean(d.phone, 20), id_check: clean(d.id_check, 40) },
     await hashesOf([{ id_check: clean(d.id_check, 40) }]));
   return json(m.block ? { eligible: false, message: CLACL_MSG } : { eligible: true });
 });

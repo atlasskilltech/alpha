@@ -179,6 +179,19 @@ const keyForHash = () => (hashKey ||= (async () => {
   if (!k) { k = randomBytes(32).toString("hex"); await setSetting("id_hash_key", k); }
   return k;
 })().catch((e) => { hashKey = null; throw e; }));
+/**
+ * A Government ID number that identifies exactly one person: complete, in the document's own format, not masked.
+ * Masked copies (DigiLocker / e-Aadhaar "XXXXXXXX1606") and partly read numbers are not: many people share them.
+ */
+export function fullGovNumber(type: string, id: unknown): string {
+  const n = idNorm(id);
+  if (!n || /X{3,}/.test(n)) return "";
+  const ok: Record<string, RegExp> = {
+    aadhaar: /^[2-9]\d{11}$/, pan: /^[A-Z]{5}\d{4}[A-Z]$/, passport: /^[A-Z]\d{7}$/, voter_id: /^[A-Z]{3}\d{7}$/,
+    driving_licence: /^[A-Z]{2}\d{2}[A-Z0-9]{9,13}$/,
+  };
+  return ok[type]?.test(n) ? n : "";
+}
 /** A keyed hash of an ID number (the number itself is not stored). scope separates kinds of numbers. */
 export async function idHash(scope: string, id: unknown) {
   const n = idNorm(id);
@@ -420,7 +433,9 @@ async function decide(r: AiResult, o: { name: string; dob: string; college: stri
       if (dobOk === false) bad(gd, "Government ID: the date of birth does not match the registration details.");
     }
   }
-  const govHash = govSupported().includes(g.document_type) ? await idHash(`gov-${g.document_type}`, g.id_number) : "";
+  // only a complete, unmasked number identifies a person (used to spot the same ID under two names, and CL / ACL)
+  const govNum = govSupported().includes(g.document_type) ? fullGovNumber(g.document_type, g.id_number) : "";
+  const govHash = govNum ? await idHash(`gov-${g.document_type}`, govNum) : "";
   if (!gd.reasons.length && govHash) {
     const others = await q("SELECT name FROM alpha_id_checks WHERE gov_hash=? AND token<>? AND status<>'rejected'", [govHash, o.token || ""]);
     if (others.some((x) => !sameName(x.name, o.name))) {
@@ -469,8 +484,8 @@ async function decide(r: AiResult, o: { name: string; dob: string; college: stri
     ud.status = "pending"; ud.review.push(`Possible editing: ${u.edit_note || "the AI saw signs of manipulation"}`);
     ud.reasons.push("University ID: sent to the fest office for review.");
   } else { ud.status = "verified"; ud.ai_passed = true; }
-  const uniHash = u.student_id ? await idHash(`uni-${collegeKey(o.college || u.institution_name)}`, u.student_id) : "";
-  return { detail: { gov: gd, uni: ud } as Detail, govHash, uniHash };
+  // a student ID is not used to identify a person: college cards often print numbers every student shares
+  return { detail: { gov: gd, uni: ud } as Detail, govHash, uniHash: "" };
 }
 
 /** The AI result as stored: ID numbers masked (the full numbers are kept only as hashes). */

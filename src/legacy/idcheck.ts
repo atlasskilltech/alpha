@@ -237,7 +237,8 @@ export function initIdChecks(scope: Scope, root: HTMLElement) {
     if (role === "CL" || role === "ACL") return;
     const v = inp.value.trim(); if (!v) return;
     try {
-      const r = await api("/api/eligibility", { body: inp.name.endsWith("email") ? { email: v } : { phone: v } });
+      const nm = wrap.querySelector<HTMLInputElement>('input[name="name"], input[name="m_name"]')?.value.trim() || "";
+      const r = await api("/api/eligibility", { body: inp.name.endsWith("email") ? { email: v } : { phone: v, name: nm } });
       wrap.querySelector(".idv-clacl")?.remove();
       if (!r.eligible) {
         inp.insertAdjacentHTML("afterend", `<div class="errbox idv-clacl" style="margin:6px 0 0">${esc(r.message)}</div>`);

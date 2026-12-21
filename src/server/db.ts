@@ -339,6 +339,19 @@ async function reopenOldIdChecks(c: PoolConnection) {
   if (rows.length) console.log(`[alpha] ${rows.length} ID checks approved under the old rules set back to Pending`);
 }
 
+/**
+ * Once: the ID-number hashes stored so far could come from a masked Aadhaar ("XXXXXXXX1606") or a number every
+ * student of a college shares on the card, and then matched unrelated people (a regular student was taken for her
+ * college's CL). They are cleared; new checks store a hash only for a complete Government ID number.
+ */
+async function clearWeakIdHashes(c: PoolConnection) {
+  const [done] = await c.query<RowDataPacket[]>("SELECT 1 FROM alpha_settings WHERE `key`='idhash_reset_v1'");
+  if (done.length) return;
+  const [res] = await c.query<ResultSetHeader>("UPDATE alpha_id_checks SET gov_hash='', uni_hash='' WHERE gov_hash<>'' OR uni_hash<>''");
+  await c.query("INSERT INTO alpha_settings (`key`, value) VALUES ('idhash_reset_v1', ?) ON DUPLICATE KEY UPDATE value=VALUES(value)",
+    [`${nowIso()} - ${res.affectedRows} checks cleared`]);
+}
+
 async function initDb() {
   const c: PoolConnection = await pool().getConnection();
   try {
@@ -387,6 +400,7 @@ async function initDb() {
     await threeDigitPrncCodes(c);
     await splitPrnc(c);
     await reopenOldIdChecks(c);
+    await clearWeakIdHashes(c);
     // the AI key now lives only in AI_API_KEY (.env): forget the key once pasted in the admin panel
     await c.query("DELETE FROM alpha_settings WHERE `key` IN ('ai_api_key','ai_model')");
     const [admins] = await c.query<RowDataPacket[]>("SELECT 1 FROM alpha_admin_users LIMIT 1");
