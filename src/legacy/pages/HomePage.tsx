@@ -31,7 +31,7 @@ export default function HomePage() {
   return (
     <>
       <div id="intro" className="intro intro-video">
-        <div className="iv-bg" data-src={media("intro-alpha-bg-tall.webp")} aria-hidden="true" />
+        <div className="iv-bg" data-src={media("intro-alpha-v2-bg-tall.webp")} aria-hidden="true" />
         <video
           className="iv-video"
           muted
@@ -39,9 +39,9 @@ export default function HomePage() {
           preload="auto"
           disablePictureInPicture
           disableRemotePlayback
-          poster={media("intro-alpha-start.webp")}
-          src={media("intro-alpha.mp4")}
-          data-end={media("intro-alpha-end.webp")}
+          poster={media("intro-alpha-v2-start.webp")}
+          src={media("intro-alpha-v2.mp4")}
+          data-end={media("intro-alpha-v2-end.webp")}
           aria-label="ALPHA Intercollegiate Sports Fest. Rule the game."
         />
         <div className="i-foot">
@@ -51,10 +51,10 @@ export default function HomePage() {
       <SiteHeader page="home" />
 
       <section className="hero" id="top">
-        {/* plays from the start and loops (home.ts); the ALPHA letters show the same video */}
+        {/* plays from the start and loops (home.ts); the ALPHA letters show this same video, frame for frame (heroTitle.ts) */}
         {/* hero videos start after the page has loaded (home.ts), so they don't slow down the first screen */}
         <video id="heroVideo" muted playsInline preload="none" poster={media("hero-reel-poster.webp")} aria-hidden="true">
-          <source src={media("hero-reel.mp4")} type="video/mp4" media="(min-width: 769px)" />
+          <source src={media("hero-reel-v2.mp4")} type="video/mp4" media="(min-width: 769px)" />
           <source src={media("hero-reel-mobile.mp4")} type="video/mp4" />
         </video>
         <div className="wrap">
@@ -64,10 +64,8 @@ export default function HomePage() {
             <span className="sr-only">ALPHA · Intercollegiate Sports Fest at ATLAS SkillTech University, Mumbai</span>
             <b className="ht" aria-hidden="true">
               <b className="ht-fill">
-                <video className="ht-video" muted playsInline preload="none" tabIndex={-1}>
-                  <source src={media("hero-reel.mp4")} type="video/mp4" media="(min-width: 769px)" />
-                  <source src={media("hero-reel-mobile.mp4")} type="video/mp4" />
-                </video>
+                {/* a copy of the background video's current frame, drawn each frame (heroTitle.ts): one video, always in sync */}
+                <canvas className="ht-video" />
                 <i className="ht-tint" />
               </b>
               <b className="ht-text">ALPHA<i className="ht-base" /></b>
@@ -133,7 +131,8 @@ export default function HomePage() {
 
         <div className="wrap">
           <div className="card aftermovie">
-            <video controls playsInline preload="metadata" poster={media("hero-poster.webp")} src={media("hero-desktop.mp4")} />
+            {/* plays on its own, muted and on loop, while it is on screen (home.ts); visitors can unmute it */}
+            <video controls muted loop playsInline preload="none" poster={media("hero-poster.webp")} src={media("hero-desktop.mp4")} />
           </div>
         </div>
       </section>

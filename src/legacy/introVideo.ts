@@ -60,12 +60,11 @@ export function initIntroVideo(scope: Scope) {
     if (again && again.catch) again.catch(blocked);
   };
   scope.on(video, "error", onError);
-  // tall screens only: the video's own background, mirrored above and below it (see HomeIntroVideo.css)
+  // the video's own background, mirrored above and below it (see HomeIntroVideo.css)
   const bg = intro.querySelector<HTMLElement>(".iv-bg");
-  const tall = matchMedia("(max-aspect-ratio: 1/1)");
   let bgLoaded = false;
   const loadBg = () => {
-    if (bgLoaded || !bg?.dataset.src || !tall.matches) return;
+    if (bgLoaded || !bg?.dataset.src) return;
     bgLoaded = true;
     const put = (url: string, retry: boolean) => {
       const img = new Image();
@@ -76,7 +75,6 @@ export function initIntroVideo(scope: Scope) {
     put(bg.dataset.src, true);
   };
   loadBg();
-  scope.on(tall, "change", loadBg);
   scope.timeout(() => { if (!shown) settle(); }, FALLBACK_MS);
 
   video.muted = true; // required for autoplay

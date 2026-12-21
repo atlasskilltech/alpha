@@ -41,7 +41,13 @@ export function initFx(scope: Scope) {
     }
     ticking = false;
   };
-  scope.on(window, "scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
+  // the particle field rests while the page scrolls, so scrolling gets the whole frame
+  let scrolling = false, scrollEnd = 0;
+  scope.on(window, "scroll", () => {
+    scrolling = true; clearTimeout(scrollEnd); scrollEnd = window.setTimeout(() => { scrolling = false; }, 140);
+    if (!ticking) { ticking = true; requestAnimationFrame(onScroll); }
+  }, { passive: true });
+  scope.add(() => clearTimeout(scrollEnd));
   onScroll();
 
   const cv = document.querySelector<HTMLCanvasElement>(".fx-canvas");
@@ -53,11 +59,15 @@ export function initFx(scope: Scope) {
     resize(); scope.on(window, "resize", resize);
     const pts = Array.from({ length: N }, () => ({ x: Math.random() * W, y: Math.random() * H,
       vx: (Math.random() - 0.5) * 0.25, vy: (Math.random() - 0.5) * 0.25, r: Math.random() * 1.6 + 0.4 }));
-    scope.raf(() => {
-      if (document.hidden) return;
+    let lastDraw = 0;
+    scope.raf((now) => {
+      if (document.hidden || scrolling) return;
+      if (now - lastDraw < 30) return; // about 30 frames a second is plenty for slow drifting dots
+      const k = lastDraw ? Math.min(3, (now - lastDraw) / 16.7) : 1; // same drifting speed as at 60 frames a second
+      lastDraw = now;
       ctx.clearRect(0, 0, W, H);
       for (const p of pts) {
-        p.x += p.vx; p.y += p.vy;
+        p.x += p.vx * k; p.y += p.vy * k;
         if (p.x < 0 || p.x > W) p.vx *= -1;
         if (p.y < 0 || p.y > H) p.vy *= -1;
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283);

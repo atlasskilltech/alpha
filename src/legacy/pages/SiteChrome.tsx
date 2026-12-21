@@ -35,6 +35,7 @@ const CONTACTS = [
     { name: "Heer Shah", phone: "+91 91379 67886", email: "heer.h.shah.bba2026@atlasskilltech.university" },
   ] },
   { dept: "Admin Department", people: [
+    { name: "Shubham Rathod", phone: "+91 86929 40056", email: "shubham.rathod.btech2025@atlasskilltech.university" },
     { name: "Meher Valvani", phone: "+91 83050 01212", email: "meher.valvani.bba2025@atlasskilltech.university" },
   ] },
 ];

@@ -15,7 +15,7 @@ const bigBox = (title: string, value: string, sub: string) => `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0b1a3d;background-image:linear-gradient(135deg,#0b2a66,#0a0f1c);border:1px solid #38e1ff;border-radius:16px">
       <tr><td align="center" style="padding:24px 18px">
         <div style="font-family:${BODY};font-size:11px;letter-spacing:4px;color:#7fd8ff;font-weight:700;text-transform:uppercase">${title}</div>
-        <div class="code" style="margin-top:10px;font-family:'Courier New',Courier,monospace;font-size:36px;font-weight:700;letter-spacing:6px;color:#ffffff">${e(value)}</div>
+        <div class="code" style="margin-top:10px;font-family:'Courier New',Courier,monospace;font-size:36px;font-weight:700;letter-spacing:6px;color:#38e1ff;text-shadow:0 0 12px rgba(56,225,255,.75),0 0 2px rgba(56,225,255,.9)"><span style="color:#38e1ff">${e(value)}</span></div>
         <div style="margin-top:10px;font-family:${BODY};font-size:12px;color:#8c9ab6">${sub}</div>
       </td></tr>
     </table>`;

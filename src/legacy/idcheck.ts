@@ -15,7 +15,6 @@ const RE_UPLOAD = "Please re-upload both documents. Make sure the photos are sha
 export function idBox(role: string, token = "") {
   const pick = (doc: "gov" | "uni", title: string, hint: string) => `<label class="idv-file" data-doc="${doc}">
       <input type="file" accept="${ACCEPT}" data-doc="${doc}">
-      <span class="idv-ico" aria-hidden="true">${doc === "gov" ? "🪪" : "🎓"}</span>
       <span class="idv-txt"><b>${title}</b><small>${hint}</small><em class="idv-fname">Choose photo or PDF</em></span>
     </label>`;
   return `<div class="idv" data-role="${esc(role)}" data-token="${esc(token)}">

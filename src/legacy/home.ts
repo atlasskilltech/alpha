@@ -65,11 +65,12 @@ export function initHome(scope: Scope, renderShelf: (list: ShelfEvent[]) => void
     scope.add(() => document.querySelectorAll(".lightbox").forEach((l) => l.remove()));
   }
 
-  // Hero videos (the background and the one inside the ALPHA letters): they play from HERO_START and always
+  // Hero video (the background, also shown inside the ALPHA letters): they play from HERO_START and always
   // loop back to it, and pause when off-screen to avoid wasting battery and CPU
   const HERO_START = 0;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const heroVideos = [document.getElementById("heroVideo"), document.querySelector(".ht-video")]
+  // (one video only: the ALPHA letters draw its frames, see heroTitle.ts)
+  const heroVideos = [document.getElementById("heroVideo")]
     .filter((x): x is HTMLVideoElement => x instanceof HTMLVideoElement);
   // they start once the page has finished loading (plus a moment), so the first screen isn't slowed down by them
   let heroReady = false;
@@ -98,6 +99,25 @@ export function initHome(scope: Scope, renderShelf: (list: ShelfEvent[]) => void
     io.observe(v);
     scope.add(() => io.disconnect());
     scope.on(document, "visibilitychange", () => (document.hidden ? v.pause() : heroReady && v.play().catch(() => {})));
+  }
+
+  // Aftermovie: keeps playing on loop by itself (muted, so the browser allows it) while it is on screen
+  const after = document.querySelector<HTMLVideoElement>(".aftermovie video");
+  if (after) {
+    after.muted = true; after.loop = true;
+    let afterOn = false;
+    const playAfter = () => { if (afterOn && !document.hidden) { after.preload = "auto"; after.play().catch(() => {}); } };
+    if (reduce) after.pause();
+    else {
+      const aio = new IntersectionObserver(([en]) => {
+        afterOn = en.isIntersecting;
+        if (afterOn) playAfter(); else after.pause();
+      }, { rootMargin: "200px 0px", threshold: 0.01 });
+      aio.observe(after);
+      scope.add(() => aio.disconnect());
+      scope.on(document, "visibilitychange", () => (document.hidden ? after.pause() : playAfter()));
+      scope.on(after, "ended", () => { after.currentTime = 0; playAfter(); });
+    }
   }
 
   loadEvents();
