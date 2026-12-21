@@ -25,6 +25,8 @@ import { createHmac, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getSetting, nowIso, one, q, run, setSetting, type Row } from "./db";
+import { cfg, emailLater } from "./notify";
+import { idResultEmail } from "./siteEmails";
 
 export type IdStatus = "approved" | "rejected" | "pending";
 export type DocStatus = "verified" | "rejected" | "pending" | "error" | "not_uploaded";
@@ -404,14 +406,12 @@ async function decide(r: AiResult, o: { name: string; dob: string; college: stri
     }
   }
   if (gd.reasons.length) gd.status = "rejected";
-  else {
-    gd.ai_passed = !g.edit_signs;
-    if (g.edit_signs) gd.review.push(`Possible editing: ${g.edit_note || "the AI saw signs of manipulation"}`);
-    // reading a document is no proof that it is genuine: the fest office confirms every Government ID
+  else if (g.edit_signs) {
+    // looks edited: the fest office decides
     gd.status = "pending";
-    gd.reasons.push(g.edit_signs ? "Government ID: sent to the fest office for review."
-      : "Government ID: all checks passed. The fest office confirms it is genuine.");
-  }
+    gd.review.push(`Possible editing: ${g.edit_note || "the AI saw signs of manipulation"}`);
+    gd.reasons.push("Government ID: sent to the fest office for review.");
+  } else { gd.status = "verified"; gd.ai_passed = true; } // the fest office can still reject it later
 
   // University ID
   const u = r.university_id, ud = emptyDoc("pending");
@@ -490,7 +490,7 @@ const docSummary = (r: Row) => `${r.status} (gov ${r.gov_status || "-"}, uni ${r
  * may upload just one document: the other is copied from the earlier check, and every check runs again; nothing of
  * the earlier result is carried over.
  */
-export async function runIdCheck(o: { name: string; dob: string; context: string; college: string; ip: string; gov?: Doc; uni?: Doc; prev?: Row | null }) {
+export async function runIdCheck(o: { name: string; dob: string; context: string; college: string; ip: string; email?: string; gov?: Doc; uni?: Doc; prev?: Row | null }) {
   const gov = o.gov || (o.prev ? await readIdFile(o.prev, "gov") : null);
   const uni = o.uni || (o.prev ? await readIdFile(o.prev, "uni") : null);
   if (!gov || !uni) throw new Error(!gov ? "Upload your Government ID" : "Upload your University ID");
@@ -503,15 +503,18 @@ export async function runIdCheck(o: { name: string; dob: string; context: string
   });
   const out = await analyse({ name: o.name, dob: o.dob, college: o.college, token }, gov, uni);
   const { id } = await run(`INSERT INTO alpha_id_checks (token,name,dob,context,college,status,ai_status,reasons,result,gov_file,uni_file,gov_type,uni_type,stored,ip,created_at,
-    ai_model,ai_in,ai_out,ai_cost,gov_status,uni_status,gov_hash,uni_hash,prev_token,detail) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ai_model,ai_in,ai_out,ai_cost,gov_status,uni_status,gov_hash,uni_hash,prev_token,detail,email) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   [token, o.name, normDob(o.dob), o.context, o.college, out.status, out.aiStatus, JSON.stringify(out.reasons), out.result ? JSON.stringify(out.result) : null,
     govFile, uniFile, gov.type, uni.type, stored, o.ip.slice(0, 64), nowIso(),
     out.usage?.model || "", out.usage?.inTok || 0, out.usage?.outTok || 0, out.usage?.cost || 0,
-    out.detail.gov.status, out.detail.uni.status, out.govHash, out.uniHash, o.prev?.token || "", JSON.stringify(out.detail)]);
+    out.detail.gov.status, out.detail.uni.status, out.govHash, out.uniHash, o.prev?.token || "", JSON.stringify(out.detail),
+    String(o.email || o.prev?.email || "").toLowerCase().slice(0, 190)]);
   const replaced = o.prev ? `replaces ${o.prev.token.slice(0, 8)}…; new ${o.gov && o.uni ? "documents" : o.gov ? "Government ID" : "University ID"}` : "";
   await logCheck(id, o.prev ? "replacement upload" : "upload", "", `${out.status} (gov ${out.detail.gov.status}, uni ${out.detail.uni.status})`, "system",
     [replaced, out.aiStatus === "error" ? "automatic check failed" : out.aiStatus === "no_key" ? "no AI key" : ""].filter(Boolean).join(" · "));
-  return checkPublic((await getCheck(token))!);
+  const now = (await getCheck(token))!;
+  await notifyResult(now, "", false);
+  return checkPublic(now);
 }
 
 /** Admin: run the automatic check again on the stored files (e.g. after a Verification Error). */
@@ -527,7 +530,58 @@ export async function rerunCheck(token: string, by: string) {
     out.govHash, out.uniHash, JSON.stringify(out.detail), out.usage?.model || "", out.usage?.inTok || 0, out.usage?.outTok || 0, out.usage?.cost || 0, r.id]);
   const now = (await getCheck(token))!;
   await logCheck(r.id, "re-run", docSummary(r), docSummary(now), by);
+  await notifyResult(now, r.status, false);
   return now;
+}
+
+// ------------------------------------------------------------------ result emails
+/**
+ * Who hears about a check: the email typed with the upload, and everyone registered with this check (CL / ACL,
+ * PRNC, participant, captain, team player). A team player without an email: their captain is told instead.
+ */
+async function recipients(r: Row) {
+  const out = new Map<string, { name: string; forPlayer?: string }>();
+  const add = (email: unknown, name: string, forPlayer?: string) => {
+    const em = String(email || "").trim().toLowerCase();
+    if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em) && !out.has(em)) out.set(em, { name, forPlayer });
+  };
+  const t = r.token;
+  for (const c of await q("SELECT cl_name, cl_email, acl_name, acl_email, cl_id_check, acl_id_check FROM alpha_colleges WHERE cl_id_check=? OR acl_id_check=?", [t, t])) {
+    if (c.cl_id_check === t) add(c.cl_email, c.cl_name);
+    if (c.acl_id_check === t) add(c.acl_email, c.acl_name);
+  }
+  for (const p of await q("SELECT name, email FROM alpha_prnc WHERE id_check=?", [t])) add(p.email, p.name);
+  for (const g of await q("SELECT name, email, members, id_check FROM alpha_registrations WHERE id_check=? OR members LIKE ?", [t, `%${t}%`])) {
+    if (g.id_check === t) add(g.email, g.name);
+    let ms: Row[] = [];
+    try { ms = JSON.parse(g.members || "[]"); } catch { /* old row */ }
+    for (const m of ms.filter((x) => x.id_check === t)) {
+      if (m.email) add(m.email, m.name || r.name);
+      else add(g.email, g.name, m.name || r.name);
+    }
+  }
+  if (!out.size) add(r.email, r.name);
+  return out;
+}
+
+/**
+ * Emails the result when the check is Verified or Rejected and that is new (before = the status before this change;
+ * "" always sends). Rejections carry the reasons. Logged in the check's audit log.
+ */
+async function notifyResult(r: Row, before: string, byOffice: boolean) {
+  if (r.status !== "approved" && r.status !== "rejected") return;
+  if (before && before === r.status) return;
+  const to = await recipients(r);
+  if (!to.size) return;
+  const pub = checkPublic(r);
+  const reasons = r.status === "rejected"
+    ? [...(pub.gov.status === "rejected" ? pub.gov.reasons : []), ...(pub.uni.status === "rejected" ? pub.uni.reasons : [])] : [];
+  if (r.status === "rejected" && r.review_note && !reasons.some((x) => x.includes(r.review_note))) reasons.push(`Fest office: ${r.review_note}`);
+  for (const [email, who] of to) {
+    const m = idResultEmail({ name: who.name || r.name, approved: r.status === "approved", reasons, byOffice, forPlayer: who.forPlayer }, cfg.publicBase);
+    emailLater(email, m.subject, m.text, m.html);
+  }
+  await logCheck(r.id, "email", "", r.status === "approved" ? "verified" : "rejected", "system", `sent to ${[...to.keys()].join(", ")}`.slice(0, 500));
 }
 
 /** Uploads checked before per-document results (old rules) and not reviewed by the fest office. */
@@ -571,7 +625,10 @@ export async function reviewCheck(token: string, o: { action: "approve" | "rejec
     [next.gov, next.uni, status, o.by.slice(0, 190), nowIso(), o.note || null, r.id]);
   const label = docs.map((d) => (d === "gov" ? "Government ID" : "University ID")).join(" + ");
   await logCheck(r.id, override ? "override" : o.action, docSummary(r), `${status} (gov ${next.gov}, uni ${next.uni})`, o.by, `${label}${o.note ? ": " + o.note : ""}`);
-  return { check: (await getCheck(token))! };
+  const now = (await getCheck(token))!;
+  // a rejection is always emailed (with the reason); an approval when the whole check becomes Verified
+  await notifyResult(now, o.action === "reject" ? "" : r.status, true);
+  return { check: now };
 }
 
 export const getCheck = (token: string) => (token ? one("SELECT * FROM alpha_id_checks WHERE token=?", [String(token).slice(0, 40)]) : Promise.resolve(null));

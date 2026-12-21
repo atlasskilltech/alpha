@@ -1202,11 +1202,8 @@ export function initAdmin(scope: Scope) {
     if (!alive) return;
     VF = d.rows;
     const people = VF.filter((r) => !r.unused), n = (st: string) => people.filter((r) => vfState(r) === st).length;
-    const ap = VF.filter((r) => aiPassed(r.check)).length;
     $("#vfStats").innerHTML = ([["Verified", n("approved")], ["Rejected", n("rejected")], ["Pending", n("pending")], ["Not uploaded", n("missing")]] as [string, number][])
       .map(([l, v]) => `<div class="card stat"><b>${v}</b><span>${l}</span></div>`).join("");
-    const bulk = $<HTMLButtonElement>("#vfBulk");
-    bulk.textContent = `Approve all AI-passed (${ap})`; bulk.disabled = !ap;
     const old = $<HTMLButtonElement>("#vfRecheck");
     old.textContent = `Re-check old uploads (${d.old_checks || 0})`; old.disabled = !d.old_checks;
     paintVerify();
@@ -1239,12 +1236,6 @@ export function initAdmin(scope: Scope) {
   scope.on($("#vfRecheck"), "click", async () => {
     if (!confirm("Check every upload made under the old rules again with the AI? This uses AI credits (about one check each).")) return;
     try { const r = await api("/api/admin/idcheck/recheck-old", { body: {} }); toast(r.message); }
-    catch (err: any) { toast(err.message, "err"); }
-  });
-  scope.on($("#vfBulk"), "click", async () => {
-    const n = VF.filter((r) => aiPassed(r.check)).length;
-    if (!confirm(`Approve the Government ID of ${n} check${n === 1 ? "" : "s"} where every automatic check passed? Each approval is logged with your name.`)) return;
-    try { const r = await api("/api/admin/idcheck/bulk-approve", { body: {} }); toast(r.message); loadVerify(); }
     catch (err: any) { toast(err.message, "err"); }
   });
   /** AI panel: OpenAI on or off (key in AI_API_KEY, .env), and what the ID checks have cost so far in US$ and ₹. */

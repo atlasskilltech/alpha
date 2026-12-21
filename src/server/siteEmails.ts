@@ -4,6 +4,7 @@
  *  - registrationEmail: "you are registered" with the entry pass link (the QR code is attached)
  *  - ticketLinksEmail: all entry passes of one email address ("send me my passes")
  *  - sponsorTeamEmail: a new sponsorship enquiry, to the sponsorship team
+ *  - idResultEmail: the ID verification result (verified, or rejected with the reasons)
  */
 import { BODY, button, card, DISPLAY, e, kv, label, shell, siteOf } from "./mailTheme";
 
@@ -124,4 +125,34 @@ export function sponsorTeamEmail(rows: [string, string][], message: string, name
   <tr><td align="center" class="pad" style="padding:26px 32px 34px">${button(`${site}/admin`, "Open the admin portal")}</td></tr>`;
   return shell({ subject: "New sponsorship enquiry", preheader: `New sponsorship enquiry from ${name}`, tag: "SPONSORS", body, site,
     note: "Sent to the sponsorship team by the ALPHA website." });
+}
+
+export interface IdResultInfo { name: string; approved: boolean; reasons: string[]; byOffice: boolean; forPlayer?: string; college?: string }
+
+/** ID verification result: Verified, or Rejected with the reasons and what to do. */
+export function idResultEmail(r: IdResultInfo, siteUrl: string) {
+  const site = siteOf(siteUrl);
+  const subject = r.approved ? `ID verified · ALPHA` : `ID verification rejected · action needed · ALPHA`;
+  const head = r.approved
+    ? `${r.forPlayer ? `The ID documents of ${r.forPlayer} (a player in your entry) are` : "Your ID documents are"} verified${r.byOffice ? " by the fest office" : ""}. Nothing more is needed.`
+    : `${r.forPlayer ? `The ID documents of ${r.forPlayer} (a player in your entry) were` : "Your ID documents were"} rejected${r.byOffice ? " by the fest office" : ""}.`;
+  const fix = "Upload clear photos of the documents again where you registered (Government ID and printed college ID card), with the same name and date of birth as on the IDs.";
+  const text = `Hi ${r.name},
+
+${head}
+${r.approved ? "" : `\nReason${r.reasons.length === 1 ? "" : "s"}:\n${r.reasons.map((x) => `- ${x}`).join("\n") || "- The documents could not be verified."}\n\n${fix}\n`}
+ALPHA · Rule the Game
+${site}`;
+  const list = r.reasons.map((x) => `<tr><td style="padding:10px 22px;border-top:1px solid #1d2a4a;font-family:${BODY};font-size:14px;line-height:1.6;color:#ffd0d5">${e(x)}</td></tr>`).join("");
+  const body = `
+  ${section(`${label(r.approved ? "ID verified" : "Action needed")}
+    ${h1(r.approved ? `You're verified, ${e(first(r.name))}` : `ID rejected, ${e(first(r.name))}`)}
+    ${para(e(head))}`, "34px 32px 8px")}
+  ${r.approved ? "" : section(card(`${cardTitle(`Reason${r.reasons.length === 1 ? "" : "s"}`)}${list || `<tr><td style="padding:10px 22px;font-family:${BODY};font-size:14px;color:#ffd0d5">The documents could not be verified.</td></tr>`}
+      <tr><td style="padding:0 0 10px"></td></tr>`))}
+  ${r.approved ? "" : section(para(e(fix)))}
+  <tr><td class="pad" style="padding:26px 32px 34px"></td></tr>`;
+  const html = shell({ subject, preheader: r.approved ? "Your ID documents are verified" : "Your ID documents were rejected: see why", tag: "ID CHECK", body, site,
+    note: "You are receiving this email because this address was given for an ALPHA registration." });
+  return { subject, text, html };
 }

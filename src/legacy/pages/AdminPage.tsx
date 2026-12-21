@@ -316,7 +316,7 @@ export function AdminPage() {
           <section className="tab hidden" id="tab-verify" style={{ padding: 0 }}>
             <div className="card panel" style={{ marginBottom: 18 }}>
               <h3 style={h3}>ID verification</h3>
-              <p className="muted" style={mutedP}>Every participant (CL, ACL, PRNC and each player) enters their date of birth and uploads a Government ID and a University ID. Each document gets its own status: <b>Verified</b>, <b>Pending</b> (waiting for you), <b>Rejected</b>, <b>Verification Error</b> (the automatic check could not run) or <b>Not Uploaded</b>; the whole check is Verified only when both are. The AI reads the name, date of birth and ID numbers (stored masked), rejects documents that are not a college ID card (ABC / APAAR, marksheets, fee receipts), and checks the institution and the names. A Government ID is never verified automatically: when every check passes it waits here for you (&ldquo;AI passed&rdquo;), and signs of editing send it here too. Re-run a check after an error, approve or reject one document or both (approving what the AI rejected is an override and needs a reason), and every action is logged.</p>
+              <p className="muted" style={mutedP}>Every participant (CL, ACL, PRNC and each player) enters their date of birth and uploads a Government ID and a University ID. Each document gets its own status: <b>Verified</b>, <b>Pending</b> (waiting for you), <b>Rejected</b>, <b>Verification Error</b> (the automatic check could not run) or <b>Not Uploaded</b>; the whole check is Verified only when both are. The AI reads the name, date of birth and ID numbers (stored masked), rejects documents that are not a college ID card (ABC / APAAR, marksheets, fee receipts), and checks the institution and the names. When every check passes, the document is Verified automatically; a Government ID with signs of editing waits here for you. You can still reject any document after it was verified. The participant gets an email when their check is Verified or Rejected (with the reason). Re-run a check after an error, approve or reject one document or both (approving what the AI rejected is an override and needs a reason), and every action is logged.</p>
               <div className="ai-key" id="vfAi">
                 <div className="ai-key-head"><b>AI check (OpenAI)</b> <span id="aiState" className="muted">Loading…</span>
                   <button className="btn btn-ghost btn-sm super-only" id="aiTest" type="button" style={{ marginLeft: "auto" }}>Test key</button></div>
@@ -326,7 +326,6 @@ export function AdminPage() {
               <div id="vfStats" className="stats adm-stats4" style={{ margin: 0 }}></div>
               <Exp k="verify" label="Everyone with their ID status and PRNC Code" />
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-                <button type="button" className="btn btn-primary btn-sm" id="vfBulk" disabled>Approve all AI-passed</button>
                 <button type="button" className="btn btn-ghost btn-sm" id="vfRecheck" disabled>Re-check old uploads</button>
               </div>
             </div>
@@ -334,7 +333,7 @@ export function AdminPage() {
               <input id="vfQ" placeholder="Search name, college, event, ref, PRNC code…" />
               <select id="vfStatus">
                 <option value="">All</option><option value="approved">Verified</option><option value="rejected">Rejected</option>
-                <option value="pending">Pending</option><option value="aipassed">Pending · AI passed</option><option value="error">Verification Error</option>
+                <option value="pending">Pending</option><option value="error">Verification Error</option>
                 <option value="missing">Not uploaded</option><option value="unused">Uploads not used yet</option>
               </select>
               <select id="vfRole">

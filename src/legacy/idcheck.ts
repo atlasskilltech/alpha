@@ -99,7 +99,7 @@ function paint(box: HTMLElement, r: any) {
   } else {
     box.classList.add("wait"); tag.textContent = "Pending review";
     out.innerHTML = `<div class="idv-res"><div class="idv-big">⏳</div><div><b>Uploaded · pending review by the fest office</b>
-      <p>You can continue. The fest office confirms the documents before the event.</p></div></div>${cards}${again}`;
+      <p>You can continue. The fest office checks the document marked Pending, and you get an email with the result.</p></div></div>${cards}${again}`;
   }
 }
 
@@ -149,7 +149,9 @@ async function verify(box: HTMLElement) {
   out.innerHTML = `<div class="idv-scan"><span class="idv-spin"></span><div><b>Scanning and reading ${replace ? "the new document" : "both documents"}…</b>
     <ol><li>Reading the names, date of birth and ID numbers</li><li>Checking the documents are clear and valid</li><li>Matching them with the details entered</li></ol></div></div>`;
   try {
-    const body: any = { name: nm, dob: dobOf(box), role: box.dataset.role,
+    const wrap = box.closest(".person, .member") || box.closest("form");
+    const email = wrap?.querySelector<HTMLInputElement>('input[name="email"], input[name="m_email"], #sEmail')?.value.trim() || "";
+    const body: any = { name: nm, dob: dobOf(box), role: box.dataset.role, email,
       college: document.querySelector<HTMLInputElement>("#sCollege")?.value.trim() || "" };
     if (replace) { body.prev = box.dataset.prev; body[replace] = await prepare(f[replace]!); } else {
       [body.gov, body.uni] = await Promise.all([prepare(f.gov!), prepare(f.uni!)]);

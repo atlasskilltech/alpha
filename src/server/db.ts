@@ -372,7 +372,7 @@ async function initDb() {
       ["alpha_id_checks", "dob", "VARCHAR(10) DEFAULT ''"], ["alpha_id_checks", "gov_status", "VARCHAR(14) DEFAULT ''"],
       ["alpha_id_checks", "uni_status", "VARCHAR(14) DEFAULT ''"], ["alpha_id_checks", "gov_hash", "VARCHAR(64) DEFAULT ''"],
       ["alpha_id_checks", "uni_hash", "VARCHAR(64) DEFAULT ''"], ["alpha_id_checks", "prev_token", "VARCHAR(40) DEFAULT ''"],
-      ["alpha_id_checks", "detail", "MEDIUMTEXT NULL"],
+      ["alpha_id_checks", "detail", "MEDIUMTEXT NULL"], ["alpha_id_checks", "email", "VARCHAR(190) DEFAULT ''"],
       // PRNC: independent individuals. college_name (information only), who added them (team captain's PRNC id)
       ["alpha_prnc", "college_name", "VARCHAR(255) DEFAULT ''"], ["alpha_prnc", "added_by", "INT NULL"],
       // event entries: contingent (CL / ACL / admin, under a college) or prnc (a PRNC member, no college link)

@@ -1058,7 +1058,8 @@ on("POST", "/api/idcheck", async (c) => {
   if (c.s.prnc && !college) college = (await one("SELECT college_name FROM alpha_prnc WHERE id=?", [c.s.prnc.id]))?.college_name || college;
   const context = ["CL", "ACL", "PRNC", "Captain", "Participant", "Player"].includes(String(d.role)) ? String(d.role) : "Participant";
   try {
-    return json(await runIdCheck({ name, dob, context, college, ip: c.ip, gov, uni, prev }), 201);
+    const email = clean(d.email, 160).toLowerCase();
+    return json(await runIdCheck({ name, dob, context, college, ip: c.ip, email: EMAIL_RE.test(email) ? email : "", gov, uni, prev }), 201);
   } catch (e) {
     const m = String((e as Error).message || "");
     if (m.startsWith("Upload")) return json({ error: m }, 400);
