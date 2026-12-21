@@ -20,9 +20,9 @@
  * ID numbers are never stored in full: only masked (last 4) and as a keyed hash, used to spot the same ID used by
  * another person and to recognise CLs / ACLs. Every status change is written to alpha_id_check_log.
  */
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { createHmac, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getSetting, nowIso, one, q, run, setSetting, type Row } from "./db";
 import { cfg, emailLater } from "./notify";
@@ -85,6 +85,29 @@ export async function readIdFile(row: Row, which: "gov" | "uni"): Promise<{ data
   }
   const p = join(LOCAL_DIR(), file);
   return existsSync(p) ? { data: readFileSync(p), type } : null;
+}
+
+async function removeFile(row: Row, file: string) {
+  if (!SAFE.test(file)) return;
+  try {
+    if (row.stored === "s3") await s3().send(new DeleteObjectCommand({ Bucket: BUCKET(), Key: `${S3_DIR()}/${file}` }));
+    else { const p = join(LOCAL_DIR(), file); if (existsSync(p)) unlinkSync(p); }
+  } catch (e) { console.error("[alpha] could not delete an ID document:", (e as Error).message); }
+}
+
+/** Deletes a check, every earlier attempt it replaced, their files and their logs. Returns how many checks. */
+export async function deleteCheckChain(token: string) {
+  let n = 0, t = token, guard = 0;
+  while (t && guard++ < 50) {
+    const r = await one("SELECT * FROM alpha_id_checks WHERE token=?", [t]);
+    if (!r) break;
+    await removeFile(r, String(r.gov_file || ""));
+    await removeFile(r, String(r.uni_file || ""));
+    await run("DELETE FROM alpha_id_check_log WHERE check_id=?", [r.id]);
+    await run("DELETE FROM alpha_id_checks WHERE id=?", [r.id]);
+    n++; t = r.prev_token;
+  }
+  return n;
 }
 
 /** Decodes one uploaded file (base64 or a data: URL). Returns an error message when it can't be used. */

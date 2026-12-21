@@ -19,7 +19,7 @@ import { readSession, sessionCookie, type SessionData } from "./session";
 import { pushSheetTabs, scheduleSheetTabs } from "./sheetTabs";
 import { galleryItems, galleryKind, galleryType, readGalleryLocal, removeGalleryFile, saveGallery, storeGalleryFile } from "./gallery";
 import { isTileSize, type GalleryItem } from "@/lib/gallery";
-import { checkAdmin, checkPublic, decodeDoc, getCheck, normDob, readIdFile, rerunCheck, reviewCheck, runIdCheck, aiStatus, testAi, docStatuses, sameName, OLD_CHECK_SQL, recheckOld, aiReady } from "./idcheck";
+import { checkAdmin, checkPublic, decodeDoc, getCheck, normDob, readIdFile, rerunCheck, reviewCheck, runIdCheck, aiStatus, testAi, docStatuses, sameName, OLD_CHECK_SQL, recheckOld, aiReady, deleteCheckChain } from "./idcheck";
 import { extOf, findTrack, MUSIC_EXT, readLocal, contentType, removeTrack, secureFilename, storeTrack, trackUrl, tracks } from "./music";
 
 // ------------------------------------------------------------------ request context
@@ -312,7 +312,7 @@ const rep = (fn: (c: Ctx, col: Row, r: NonNullable<SessionData["rep"]>) => Promi
   const r = c.s.rep;
   if (!r) return json({ error: "Log in as CL or ACL first" }, 401);
   const col = await one("SELECT * FROM alpha_colleges WHERE id=? AND active=1", [r.college_id]);
-  if (!col) {
+  if (!col || !col[r.role === "ACL" ? "acl_email" : "cl_email"]) { // college off, or this CL / ACL was removed
     delete c.s.rep; c.dirty = true;
     return json({ error: "Your college access is disabled. Contact the fest office." }, 401);
   }
@@ -1150,6 +1150,49 @@ on("POST", "/api/admin/idcheck/:token/rerun", tab("verify")(async (c) => {
     if (!ck) return json({ error: "ID check not found" }, 404);
     return json({ ok: true, check: await checkAdmin((await getCheck(c.p.token))!, true) });
   } catch (e) { return json({ error: String((e as Error).message || e) }, 400); }
+}));
+
+/**
+ * Super Admin: removes a person from the Verification list together with their ID documents (every attempt, files
+ * included). CL / ACL: their details are cleared from the college (the college goes too when nobody and nothing is
+ * left in it). PRNC: their record. Participants and players are removed by deleting their registration instead.
+ */
+on("POST", "/api/admin/verification/delete", superOnly(async (c) => {
+  const d = await c.body();
+  const role = String(d.role || ""), token = clean(d.token, 40);
+  const w = await who(c);
+  let removed = "";
+  if (d.unused && token) {
+    await deleteCheckChain(token);
+    return json({ ok: true, message: "Upload deleted." });
+  }
+  if (role === "CL" || role === "ACL") {
+    const col = await one("SELECT * FROM alpha_colleges WHERE id=?", [Number(d.college_id)]);
+    if (!col) return json({ error: "College not found" }, 404);
+    const r = role.toLowerCase();
+    if (!col[`${r}_email`]) return json({ error: `${col.name} has no ${role}` }, 404);
+    const pair = await one("SELECT r.ref FROM alpha_registrations r JOIN alpha_events e ON e.id=r.event_id WHERE e.kind='pair' AND r.college_id=?", [col.id]);
+    if (pair) return json({ error: `${col.name} is registered for CL Meet (${pair.ref}). Delete that registration first.` }, 409);
+    const tok = col[`${r}_id_check`] || token;
+    await run(`UPDATE alpha_colleges SET ${r}_name='', ${r}_email='', ${r}_phone='', ${r}_pin_hash='', ${r}_id_check='' WHERE id=?`, [col.id]);
+    if (tok) await deleteCheckChain(tok);
+    const left = (await one("SELECT cl_email, acl_email FROM alpha_colleges WHERE id=?", [col.id]))!;
+    const regs = Number((await one("SELECT COUNT(*) n FROM alpha_registrations WHERE college_id=?", [col.id]))!.n);
+    if (!left.cl_email && !left.acl_email && !regs) { await run("DELETE FROM alpha_colleges WHERE id=?", [col.id]); removed = ` ${col.name} had nobody left, so it was removed too.`; }
+    console.log(`[alpha] ${w?.email || "admin"} deleted the ${role} ${col[`${r}_name`]} of ${col.name} and their ID documents`);
+    return json({ ok: true, message: `${role} ${col[`${r}_name`] || ""} and their ID documents deleted.${removed}` });
+  }
+  if (role === "PRNC") {
+    const pr = await one("SELECT * FROM alpha_prnc WHERE id=?", [Number(d.prnc_id)]);
+    if (!pr) return json({ error: "PRNC not found" }, 404);
+    if ((await prncRegs(pr)).length) return json({ error: `${pr.name} is in registered entries. Delete those registrations first.` }, 409);
+    await run("DELETE FROM alpha_prnc_drafts WHERE prnc_id=?", [pr.id]);
+    await run("DELETE FROM alpha_prnc WHERE id=?", [pr.id]);
+    if (pr.id_check) await deleteCheckChain(pr.id_check);
+    console.log(`[alpha] ${w?.email || "admin"} deleted the PRNC ${pr.name} and their ID documents`);
+    return json({ ok: true, message: `PRNC ${pr.name} and their ID documents deleted.` });
+  }
+  return json({ error: "Participants and players are removed by deleting their registration (Registrations tab)." }, 400);
 }));
 
 /** Runs every upload that was checked under the old rules (and not reviewed by hand) through the current check. */

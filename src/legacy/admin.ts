@@ -1224,14 +1224,25 @@ export function initAdmin(scope: Scope) {
       <td>${ck ? read(ck.gov, "Govt") + read(ck.uni, "Univ") || '<span class="muted">—</span>' : '<span class="muted">—</span>'}</td>
       <td style="font-size:.8rem;max-width:280px">${ck ? (ck.reasons || []).map((x: string) => esc(x)).join("<br>") || '<span class="muted">—</span>' : '<span class="muted">No IDs uploaded</span>'}
         ${(ck?.detail?.gov?.review || []).concat(ck?.detail?.uni?.review || []).map((x: string) => `<div style="color:var(--warn)">⚑ ${esc(x)}</div>`).join("")}</td>
-      <td style="white-space:nowrap">${ck ? `<button class="btn btn-primary btn-sm" data-vview="${esc(ck.token)}">Review</button>` : ""}</td></tr>`; }).join("")
+      <td style="white-space:nowrap">${ck ? `<button class="btn btn-primary btn-sm" data-vview="${esc(ck.token)}">Review</button>` : ""}
+        ${["CL", "ACL", "PRNC"].includes(r.role) || r.unused ? `<button class="btn btn-danger btn-sm super-only" data-vdel="${VF.indexOf(r)}">Delete</button>` : ""}</td></tr>`; }).join("")
       || `<tr><td colspan="9" class="muted" style="padding:24px">Nobody here.</td></tr>`;
   }
   ["vfStatus", "vfRole"].forEach((id) => scope.on($("#" + id), "change", paintVerify));
   scope.on($("#vfQ"), "input", paintVerify);
-  scope.on($("#vfRows"), "click", (e: Event) => {
+  scope.on($("#vfRows"), "click", async (e: Event) => {
     const v = (e.target as Element).closest<HTMLElement>("[data-vview]");
     if (v) showIds(VF.find((r) => r.check?.token === v.dataset.vview));
+    const del = (e.target as Element).closest<HTMLElement>("[data-vdel]");
+    if (del) {
+      const r = VF[Number(del.dataset.vdel)]; if (!r) return;
+      const what = r.unused ? `this upload of ${r.name}` : `${r.role} ${r.name}${r.college ? ` (${r.college})` : ""}`;
+      if (!confirm(`Delete ${what} and all their ID documents? This cannot be undone.`)) return;
+      try {
+        const out = await api("/api/admin/verification/delete", { body: { role: r.role, college_id: r.college_id, prnc_id: r.prnc_id, token: r.check?.token || "", unused: Boolean(r.unused) } });
+        toast(out.message); loadVerify();
+      } catch (err: any) { toast(err.message, "err"); }
+    }
   });
   scope.on($("#vfRecheck"), "click", async () => {
     if (!confirm("Check every upload made under the old rules again with the AI? This uses AI credits (about one check each).")) return;
