@@ -35,6 +35,11 @@ export interface EventCard<E extends Ev = Ev> {
   reg_status: string; status_label: string; reg_open: boolean;
 }
 
+/** The event's own name without its category in brackets: "Pickle Palooza (Men's Singles)" -> "Pickle Palooza". */
+const baseName = (name: string) => name.replace(/\s*\([^()]*\)\s*$/, "").trim();
+/** The sport line without its category: "Pickleball — Men's Singles" -> "Pickleball". */
+const baseSport = (desc?: string) => (desc || "").split(" — ")[0].trim();
+
 const LABELS: Record<string, string> = { open: "Registration Open", coming_soon: "Coming Soon", closed: "Registration Closed" };
 
 /** Groups the event list into cards, in list order (a family sits where its first category is). */
@@ -45,7 +50,9 @@ export function eventCards<E extends Ev>(events: E[]): EventCard<E>[] {
     const key = fam ? fam.key : ev.slug;
     let card = seen.get(key);
     if (!card) {
-      card = { key, name: fam ? fam.name : ev.name, sport: fam ? fam.sport : ev.description || "", group_name: ev.group_name,
+      // a family's card takes its name and sport from the admin's event (renames show at once); the list above is the fallback
+      card = { key, name: fam ? baseName(ev.name || "") || fam.name : ev.name,
+        sport: fam ? baseSport(ev.description) || fam.sport : ev.description || "", group_name: ev.group_name,
         cats: [], reg_status: "", status_label: "", reg_open: false };
       seen.set(key, card); out.push(card);
     }
