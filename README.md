@@ -1,6 +1,6 @@
 # ALPHA Sports Fest (Next.js + TypeScript + Tailwind CSS + MySQL)
 
-The website, CL/ACL portal, entry passes, leaderboard and organiser portal of ALPHA Sports Fest, rebuilt
+The website, CL/ACL portal, entry passes and organiser portal of ALPHA Sports Fest, rebuilt
 from the original Flask app as a Next.js (App Router) + TypeScript app.
 
 The design, colours and animations are the same as the original site:
@@ -41,7 +41,6 @@ npm run build && npm start
 | CL / ACL portal | `/rep` (`/clmeet` → `/rep?event=cl-meet`) | `rep.html` + `rep.js`, `celebrate.js` |
 | Entry pass with QR | `/ticket/<token>` | `ticket.html` + `ticket.js` |
 | My Events (`/my-tickets` redirects here) | `/my-events` | `my-tickets.html` |
-| Live leaderboard | `/leaderboard` | `leaderboard.html` + `leaderboard.js` |
 | Sponsorship enquiries (form + contact person; enquiries in `/admin` → Sponsors) | `/sponsors` | new |
 | PRNC registration (individual sign-up → own PRNC Code, enter events alone or as team captain, review, final submit; `/admin` → PRNC) | `/prnc` | new |
 | Organiser portal | `/admin` | `admin.html` + `admin.js` |

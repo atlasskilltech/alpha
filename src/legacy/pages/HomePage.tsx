@@ -78,7 +78,6 @@ export default function HomePage() {
           <div className="cms" data-cms="hero" />
           <div className="hero-ctas">
             <a href="#events" className="btn btn-primary magnet">Explore Events</a>
-            <a href="/leaderboard" className="btn btn-ghost">Live leaderboard</a>
           </div>
         </div>
         <a href="#events" className="scroll-cue">Scroll</a>

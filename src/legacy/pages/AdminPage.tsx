@@ -109,7 +109,7 @@ export function AdminPage() {
               <select id="sEvent" style={{ maxWidth: 320 }}></select>
               <select id="sStatus" style={{ maxWidth: 200 }}><option value="upcoming">Upcoming</option><option value="live">● Live now</option><option value="completed">Completed</option></select>
               <input id="sq" placeholder="Filter by name or ref" style={{ maxWidth: 260 }} />
-              <span className="muted" style={{ fontSize: ".85rem" }}>Enter points, then Enter or Save. Leaderboard updates instantly.</span>
+              <span className="muted" style={{ fontSize: ".85rem" }}>Enter points, then Enter or Save.</span>
             </div>
             <Exp k="score" label="Scores of the selected event" />
             <div className="card tbl-wrap" style={{ padding: 0 }}><table className="data"><thead><tr><th>#</th><th>Ref</th><th>Participant / Team</th><th>College</th><th>Points</th><th></th></tr></thead><tbody id="scoreRows"></tbody></table></div>

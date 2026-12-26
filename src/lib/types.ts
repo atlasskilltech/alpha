@@ -69,47 +69,6 @@ export interface Ticket extends Registration {
   all_registrations: { ref: string; event: string; token: string; points: number | null; checked_in_at: string | null }[];
 }
 
-export interface BoardRow {
-  rank: number;
-  ref: string;
-  name: string;
-  college: string;
-  points: number;
-}
-
-export interface Board {
-  id: number;
-  slug: string;
-  name: string;
-  status: string;
-  kind: EventKind;
-  rows: BoardRow[];
-}
-
-export interface OverallRow {
-  rank: number;
-  name: string;
-  college: string;
-  points: number;
-  events: number;
-}
-
-export interface LeaderboardMe {
-  name: string;
-  ref: string;
-  event: string;
-  points: number | null;
-  event_rank: number | null;
-  event_total?: number;
-  registrations: { event: string; points: number | null }[];
-}
-
-export interface Leaderboard {
-  events: Board[];
-  overall: OverallRow[];
-  me: LeaderboardMe | null;
-}
-
 export interface Countdown {
   enabled: boolean;
   label: string;

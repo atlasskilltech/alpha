@@ -18,6 +18,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/my-tickets", destination: "/my-events", permanent: false },
       { source: "/clmeet", destination: "/rep?event=cl-meet", permanent: false },
+      { source: "/leaderboard", destination: "/", permanent: false },
     ];
   },
 };

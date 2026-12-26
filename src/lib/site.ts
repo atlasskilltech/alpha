@@ -8,7 +8,7 @@ export const SITE_TITLE = "ALPHA · Intercollegiate Sports Fest · ATLAS SkillTe
 export const SITE_DESCRIPTION =
   "ALPHA is the intercollegiate sports fest of ATLAS SkillTech University, Mumbai. Football, turf cricket, padel, pickleball, " +
   "table tennis, pool, BGMI, Valorant, FIFA, F1 simulator and more. College teams register through their CL, ACL or PRNC, " +
-  "get a QR entry pass and follow the live leaderboard.";
+  "and get a QR entry pass.";
 export const SITE_KEYWORDS = [
   "ALPHA sports fest", "ALPHA ATLAS", "intercollegiate sports fest", "college sports fest Mumbai", "ATLAS SkillTech University",
   "sports fest 2027", "inter college tournament Mumbai", "football tournament", "turf cricket", "padel", "pickleball",

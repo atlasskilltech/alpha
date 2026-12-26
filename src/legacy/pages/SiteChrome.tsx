@@ -3,7 +3,7 @@
  * On the home page Events / Legacy scroll to the section; on other pages they open the
  * home page at that section. The link of the page you are on is shown in cyan.
  */
-type Page = "home" | "leaderboard" | "register" | "my-events" | "sponsors" | "prnc" | "rep" | "other";
+type Page = "home" | "register" | "my-events" | "sponsors" | "prnc" | "rep" | "other";
 
 export function SiteHeader({ page, sub = "SPORTS FEST", subId }: { page: Page; sub?: string; subId?: string }) {
   const home = page === "home" ? "" : "/";
@@ -15,7 +15,6 @@ export function SiteHeader({ page, sub = "SPORTS FEST", subId }: { page: Page; s
         <nav className="links" id="links">
           <a href={`${home}#events`}>Events</a>
           <a href={`${home}#legacy`}>Legacy</a>
-          <a href="/leaderboard" {...cur("leaderboard")}>Leaderboard</a>
           <a href="/register" {...cur("register")}>How to register</a>
           <a href="/my-events" {...cur("my-events")}>My Events</a>
           <a href="/sponsors" {...cur("sponsors")}>Sponsors</a>
@@ -75,7 +74,7 @@ export function SiteFooter() {
       </div>
       <div className="wrap f-bottom">
         <div><b style={{ fontFamily: "var(--display)", color: "#fff", fontSize: "1.4rem", letterSpacing: ".06em" }}>ALPHA</b> · Rule the Game</div>
-        <div>Need help? <a href="/my-events">Find your tickets</a> · <a href="/leaderboard">Leaderboard</a> · <a href="/sponsors">Sponsors</a></div>
+        <div>Need help? <a href="/my-events">Find your tickets</a> · <a href="/sponsors">Sponsors</a></div>
       </div>
     </footer>
   );

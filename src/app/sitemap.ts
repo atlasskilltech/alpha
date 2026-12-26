@@ -7,7 +7,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ({ url: `${SITE_URL}${path}`, changeFrequency, priority });
   return [
     page("/", 1, "daily"),
-    page("/leaderboard", 0.8, "hourly"),
     page("/register", 0.7, "weekly"),
     page("/prnc", 0.7, "weekly"),
     page("/rep", 0.6, "weekly"),

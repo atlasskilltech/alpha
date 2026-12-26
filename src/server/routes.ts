@@ -241,26 +241,6 @@ function ranked<T extends Row>(rows: T[], key = "points"): [number, T][] {
   return out;
 }
 
-const byPointsThenName = (a: Row, b: Row) => b.points - a.points || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-
-async function leaderboardData() {
-  const events = await q("SELECT * FROM alpha_events WHERE archived=0 AND reg_status<>'hidden' ORDER BY sort, id");
-  const all = await q(REG_SQL + " WHERE r.points IS NOT NULL");
-  const boards = events.map((ev) => {
-    const rows = all.filter((r) => r.event_id === ev.id).sort(byPointsThenName);
-    return { id: ev.id, slug: ev.slug, name: ev.name, status: ev.status, kind: ev.kind,
-      rows: ranked(rows).map(([rank, r]) => ({ rank, ref: r.ref, name: r.team_name || r.name, college: r.college, points: r.points })) };
-  });
-  const totals = new Map<string, { name: string; college: string; points: number; events: number }>();
-  for (const r of all) {
-    const t = totals.get(r.email) || { name: r.name, college: r.college, points: 0, events: 0 };
-    t.points += r.points; t.events += 1; totals.set(r.email, t);
-  }
-  const overall = ranked([...totals.values()].sort(byPointsThenName))
-    .map(([rank, t]) => ({ rank, name: t.name, college: t.college, points: t.points, events: t.events }));
-  return { boards, overall };
-}
-
 // throttling (per server process, like the original)
 const attempts = new Map<string, number[]>();
 function throttled(key: string, limit = 8, windowS = 600) {
@@ -396,26 +376,6 @@ on("GET", "/api/events/lookup", async (c) => {
   const col = await one("SELECT * FROM alpha_colleges WHERE id=?", [colId]);
   const rows = await q(REG_SQL + " WHERE r.college_id=? ORDER BY e.sort, r.created_at", [colId]);
   return json({ found: true, college: col?.name, events: rows.map((x) => ({ event: x.event_name, participant: x.team_name || x.name, ref: x.ref, checked_in: Boolean(x.checked_in_at) })) });
-});
-
-on("GET", "/api/leaderboard", async (c) => {
-  const { boards, overall } = await leaderboardData();
-  let me: Row | null = null;
-  const ref = clean(c.url.searchParams.get("ref"), 20).toUpperCase();
-  if (ref) {
-    const r = await one(REG_SQL + " WHERE r.ref=?", [ref]);
-    if (r) {
-      me = { name: r.name, ref: r.ref, event: r.event_name, points: r.points, event_rank: null };
-      for (const b of boards) {
-        if (b.id === r.event_id) {
-          for (const row of b.rows) if (row.ref === ref) me.event_rank = row.rank;
-          me.event_total = b.rows.length;
-        }
-      }
-      me.registrations = (await q(REG_SQL + " WHERE r.email=?", [r.email])).map((x) => ({ event: x.event_name, points: x.points }));
-    }
-  }
-  return json({ events: boards, overall, me });
 });
 
 // ------------------------------------------------------------------ CL / ACL
@@ -1834,7 +1794,7 @@ on("PUT", "/api/admin/countdown", tab("countdown")(async (c) => {
 // ------------------------------------------------------------------ page text (paragraphs per section)
 const SECTIONS: [string, string][] = [
   ["hero", "Home: under the title"], ["events", "Events: under 'Pick your arena'"], ["clmeet", "CL Meet"],
-  ["legacy", "Legacy"], ["how", "How it works"], ["leaderboard", "Leaderboard"], ["my-events", "My Events"],
+  ["legacy", "Legacy"], ["how", "How it works"], ["my-events", "My Events"],
 ];
 
 on("GET", "/api/content", async () => {

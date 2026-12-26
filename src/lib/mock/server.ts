@@ -67,7 +67,6 @@ export const SECTIONS: [string, string][] = [
   ["clmeet", "CL Meet"],
   ["legacy", "Legacy"],
   ["how", "How it works"],
-  ["leaderboard", "Leaderboard"],
   ["my-events", "My Events"],
 ];
 
@@ -218,23 +217,6 @@ function eventsPublic(db: DB, withHidden = false) {
     ...e, registered: db.registrations.filter((r) => r.event_id === e.id).length, reg_open: !!e.reg_open,
     status_label: STATUS_LABELS[e.reg_status] || "Coming Soon", is_clmeet: e.slug === "cl-meet",
   }));
-}
-function leaderboardData(db: DB) {
-  const events = db.events.filter((e) => !e.archived && e.reg_status !== "hidden").sort((a, b) => a.sort - b.sort || a.id - b.id);
-  const scored = db.registrations.filter((r) => r.points !== null);
-  const boards = events.map((ev) => {
-    const rows = scored.filter((r) => r.event_id === ev.id).sort((a, b) => b.points! - a.points! || a.name.localeCompare(b.name));
-    return { id: ev.id, slug: ev.slug, name: ev.name, status: ev.status, kind: ev.kind,
-      rows: ranked(rows).map(([rank, r]) => ({ rank, ref: r.ref, name: r.team_name || r.name, college: r.college, points: r.points! })) };
-  });
-  const totals = new Map<string, { name: string; college: string; points: number; events: number }>();
-  for (const r of scored) {
-    const t = totals.get(r.email) || { name: r.name, college: r.college, points: 0, events: 0 };
-    t.points += r.points!; t.events += 1; totals.set(r.email, t);
-  }
-  const overallRows = [...totals.values()].sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
-  const overall = ranked(overallRows).map(([rank, t]) => ({ rank, ...t }));
-  return { boards, overall };
 }
 function countdownState(db: DB) {
   const t = db.settings.countdown_target, s = db.settings.countdown_start;
@@ -447,22 +429,6 @@ on("GET", "/api/events/lookup", ({ db, query }) => {
   const col = db.colleges.find((c) => c.id === colId)!;
   const rows = db.registrations.filter((r) => r.college_id === colId);
   return { found: true, college: col.name, events: rows.map((x) => ({ event: regJoined(db, x).event_name, participant: x.team_name || x.name, ref: x.ref, checked_in: !!x.checked_in_at })) };
-});
-on("GET", "/api/leaderboard", ({ db, query }) => {
-  const { boards, overall } = leaderboardData(db);
-  let me: Row | null = null;
-  const ref = clean(query.get("ref"), 20).toUpperCase();
-  if (ref) {
-    const r = db.registrations.find((x) => x.ref === ref);
-    if (r) {
-      const m: Row = { name: r.name, ref: r.ref, event: regJoined(db, r).event_name, points: r.points, event_rank: null };
-      const b = boards.find((x) => x.id === r.event_id);
-      if (b) { m.event_rank = b.rows.find((x) => x.ref === ref)?.rank ?? null; m.event_total = b.rows.length; }
-      m.registrations = db.registrations.filter((x) => x.email === r.email).map((x) => ({ event: regJoined(db, x).event_name, points: x.points }));
-      me = m;
-    }
-  }
-  return { events: boards, overall, me };
 });
 on("GET", "/api/countdown", ({ db }) => countdownState(db));
 

@@ -10,7 +10,7 @@
  */
 import type {
   AdminRole, AdminStats, AlphaEvent, CheckinResult, College, CollegeRecord, ContentMap, ContentSection, Countdown,
-  Leaderboard, MusicTrack, NotifySettings, OutboxRow, RegisterPayload, Registration, RepMe, Ticket,
+  MusicTrack, NotifySettings, OutboxRow, RegisterPayload, Registration, RepMe, Ticket,
 } from "./types";
 
 const BASE = (process.env.NEXT_PUBLIC_API_BASE ?? "").replace(/\/+$/, "");
@@ -86,7 +86,6 @@ export const api = {
   lookupEvents: (email: string) =>
     get<{ found: boolean; message?: string; college?: string; events?: { event: string; participant: string; ref: string; checked_in: boolean }[] }>(
       `/api/events/lookup${qs({ email })}`),
-  leaderboard: (ref?: string) => get<Leaderboard>(`/api/leaderboard${qs({ ref })}`),
   countdown: () => get<Countdown>("/api/countdown"),
   content: () => get<ContentMap>("/api/content"),
   musicCurrent: () => get<{ url: string; name: string }>("/api/music/current"),

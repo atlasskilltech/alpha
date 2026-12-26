@@ -55,9 +55,6 @@ export function initTicket(scope: Scope, token: string) {
           <div class="card stat"><b>${t.overall_rank ? "#" + t.overall_rank : "—"}</b><span>Overall</span></div>
         </div>
         ${notify}
-        <div style="margin-top:22px;display:flex;gap:10px;flex-wrap:wrap">
-          <a class="btn btn-ghost btn-sm" href="/leaderboard?ref=${esc(t.ref)}">Full leaderboard</a>
-        </div>
         ${others.length ? `<div class="others"><div class="section-title" style="font-size:1.1rem;margin:0 0 8px">Other registrations</div>
           ${others.map((o: any) => `<a href="/ticket/${esc(o.token)}"><span>${esc(o.event)}</span><span class="muted">${esc(o.ref)}</span></a>`).join("")}</div>` : ""}
       </div>
